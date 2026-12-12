@@ -2,7 +2,7 @@
 /* ================= security e-mail alerts (works once the system runs on its own domain with api/alert.php) =================
    settings.secmail {on, to:'a@x.com, b@y.com', ep:'api/alert.php', key, ev:{denied, unknown, suspended, locked}} */
 const SM = () => ({ on: false, to: '', ep: 'api/alert.php', key: '', ev: { denied: true, unknown: true, suspended: true, locked: false }, ...(S.settings?.secmail || {}) });
-const onOwnDomain = () => !/claude\.ai$|claudeusercontent\.com$|anthropic\.com$/i.test(location.hostname) && location.protocol === 'https:';
+const onOwnDomain = () => !window.DOMAIN && !/claude\.ai$|claudeusercontent\.com$|anthropic\.com$/i.test(location.hostname) && location.protocol === 'https:';
 const SM_T = { denied: 'فتح شاشة مش من صلاحيته', unknown: 'حساب غير مسجّل حاول يدخل', suspended: 'مستخدم موقوف حاول يدخل', locked: 'محاولة دخول والنظام مقفول', test: 'رسالة تجربة' };
 async function secMail(type, info) {
   const P = SM(); if (!P.on || !P.to || (type !== 'test' && !P.ev?.[type])) return false;
@@ -14,6 +14,7 @@ async function secMail(type, info) {
 function smCard() {
   if (!((ACCESS.base || CAN).owner)) return '';
   const P = SM(), live = onOwnDomain();
+  if (window.DOMAIN) return `<div class="card"><h2>${L('تنبيهات الأمان بالإيميل', 'Security e-mail alerts')}</h2><div class="alert warn">${L('مش شغالة لسه على النسخة دي — هنفعّلها بعد ظبط الإيميل (SMTP). لحد ده، أي محاولة دخول غلط أو فتح شاشة مش من الصلاحية بتظهر في «سجل الأمان» فوق وفي الجرس 🔔.', 'Not active yet on this edition — will be enabled after e-mail (SMTP) setup. Meanwhile, alerts show in the Security log above and the bell.')}</div></div>`;
   return `<div class="card"><h2>${L('تنبيهات الأمان بالإيميل', 'Security e-mail alerts')}</h2>
     <div class="alert ${live ? '' : 'warn'}">${live ? L('النظام شغال على الدومين — الإيميلات هتتبعت عن طريق ملف api/alert.php على السيرفر.', 'Running on your domain — e-mails are sent through api/alert.php.') : L('الإعداد ده بيتحفظ دلوقتي ويشتغل أوتوماتيك أول ما النظام يترفع على الدومين بتاعك (مع ملف api/alert.php). وهو شغال على Claude مش بيبعت إيميلات.', 'Saved now; it starts sending once the system runs on your domain with api/alert.php.')}</div>
     <form id="smF"><div class="fg">${fld('on', L('التنبيهات', 'Alerts'), opt([['', L('مقفولة', 'Off')], ['1', L('شغالة', 'On')]], P.on ? '1' : ''), 'select')}${fld('to', L('الإيميلات اللي يوصلها التنبيه (افصل بفاصلة)', 'Recipients (comma separated)'), P.to, 'text', 'wide')}
