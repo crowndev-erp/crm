@@ -31,6 +31,29 @@
   };
   ACT.duAct = async el => { if (el.dataset.v === '0' && !(await askYesNo(L(`إيقاف ${el.dataset.e}؟ مش هيقدر يدخل السيستم خالص.`, 'Stop this user?')))) return; run(() => DOMAIN_USERS.setActive(el.dataset.e, el.dataset.v === '1'), L('اتحفظ ✓', 'Saved ✓')); };
   ACT.duRole = async el => { if (!(await askYesNo(el.dataset.v === 'owner' ? L(`${el.dataset.e} هيبقى مسئول نظام: يشوف ويعدّل كل حاجة ويضيف ويوقف مستخدمين. متأكد؟`, 'Make owner?') : L('شيل صلاحية مسئول النظام؟', 'Remove owner?')))) return; run(() => DOMAIN_USERS.setRole(el.dataset.e, el.dataset.v), L('اتحفظ ✓', 'Saved ✓')); };
+
+  // auto-lock after 10 minutes without use (any tab counts; waits for pending saves)
+  { const IDLE = window.CROWN_IDLE_MS || 10 * 60 * 1000, K = 'crown-last-use';
+    const now = () => Date.now(), get = () => { try { return +localStorage.getItem(K) || now(); } catch (e) { return now(); } };
+    let mark = 0, warned = false;
+    const touch = () => { const t = now(); if (t - mark < 5000) return; mark = t; warned = false; try { localStorage.setItem(K, String(t)); } catch (e) {} };
+    ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'scroll'].forEach(ev => addEventListener(ev, touch, { passive: true, capture: true }));
+    const check = () => {
+      if (!window.DOMAIN_IN) { touch(); return; }   // still on the sign-in screen
+      const gone = now() - get();
+      if (gone >= IDLE) {
+        const st = document.getElementById('saveChip')?.dataset.st;
+        if (st === 'saving' || st === 'pending') return;   // let the last save finish first
+        try { localStorage.removeItem(K); } catch (e) {}
+        domainLogout();
+      } else if (gone >= IDLE - 60000 && !warned) { warned = true; toast(L('السيستم هيتقفل خلال دقيقة لعدم الاستخدام — حرّك الماوس عشان يفضل مفتوح', 'Locking in 1 minute for inactivity')); }
+    };
+    // a tab reopened long after its last use: sign out before the data shows
+    if (now() - get() >= IDLE) { try { localStorage.removeItem(K); } catch (e) {} domainLogout(); }
+    else touch();
+    setInterval(check, 15000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+  }
 })();
 /* backup files kept in the system open through a short-lived signed link */
 document.addEventListener('click', async e => {

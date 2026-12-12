@@ -285,8 +285,10 @@ if (VIEWS.import) {
 }
 
 function orphanBatches() {
-  const known = new Set(list('imports').map(b => String(b.id).slice(1))), m = {};
-  COLS.filter(c => c !== 'audit' && c !== 'imports' && c !== 'settings').forEach(c => Object.entries(S[c]).forEach(([id, r]) => { if (r && r.imp && !known.has(r.imp)) { const b = m[r.imp] = m[r.imp] || { imp: r.imp, at: r.at, items: [] }; b.items.push({ c, id }); if ((r.at || '') < (b.at || '')) b.at = r.at; } }));
+  // only a batch whose import record says it was still running counts as interrupted.
+  // records whose batch has no import record at all (e.g. brought in by a backup restore) are real data — never offered for deletion.
+  const run = new Set(list('imports').filter(b => b.running && Date.now() - Date.parse(b.at || 0) > 30 * 60 * 1000).map(b => String(b.id).slice(1))), m = {};
+  COLS.filter(c => c !== 'audit' && c !== 'imports' && c !== 'settings').forEach(c => Object.entries(S[c]).forEach(([id, r]) => { if (r && r.imp && run.has(r.imp)) { const b = m[r.imp] = m[r.imp] || { imp: r.imp, at: r.at, items: [] }; b.items.push({ c, id }); if ((r.at || '') < (b.at || '')) b.at = r.at; } }));
   return Object.values(m).sort((a, b) => (b.at || '').localeCompare(a.at || ''));
 }
 ACT.undoOrphan = el => {

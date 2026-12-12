@@ -99,7 +99,7 @@
     const { data: ps } = await sb.from('app_users').select('email,user_id,name,role,active');
     people = ps || []; const mine = people.find(p => p.user_id === user.id) || {};
     Object.assign(me, { id: user.id, email: user.email, name: mine.name || user.email, role: mine.role || 'member' });
-    entered = true; unlock(); readyOk();
+    entered = true; window.DOMAIN_IN = true; unlock(); readyOk();
   }
   sb.auth.onAuthStateChange((ev, session) => {
     if (ev === 'PASSWORD_RECOVERY') { recovering = true; return newPassForm(); }
