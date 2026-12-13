@@ -33,7 +33,7 @@ function journal() {
       E.push({ pid: t.pid, k: t.dir, date: t.date, doc: t.doc, d: `${cat(t.cat)} · ${t.party || ''} · ${L('لحساب', 'for')} ${L(...COMPANIES[ic.pc])}`, st: t.st, tx: t, l: t.dir === 'in' ? [[c, v, 0], [ic.x, 0, v]] : [[ic.x, v, 0], [c, 0, v]] }); return; }
     if (t.dir === 'in') E.push({ pid: t.pid, k: 'in', date: t.date, doc: t.doc, d: `${cat(t.cat)} · ${t.party || ''}`, st: t.st, tx: t, l: [[c, v, 0], [t.coa || subCoa(t) || IN[t.cat] || '3203', 0, v]] });
     else if (t.cat === 'loan' && (t.coa || subCoa(t)) !== '4304') { const it = Math.min(v, +t.interest || 0); E.push({ pid: t.pid, k: 'out', date: t.date, doc: t.doc, d: `${cat(t.cat)} · ${t.party || ''}`, st: t.st, tx: t, l: [['2206', v - it, 0], ...(it ? [['4304', it, 0]] : []), [c, 0, v]] }); }
-    else E.push({ pid: t.pid, k: 'out', date: t.date, doc: t.doc, d: `${cat(t.cat)} · ${t.party || ''}`, st: t.st, tx: t, l: [[(t.cat !== 'construction' && (t.coa || subCoa(t))) || OUT(t) || '4302', v, 0], [c, 0, v]] });
+    else { const va = Math.min(v, (+t.vatA || 0) * (v / (+t.amount || v || 1))); E.push({ pid: t.pid, k: 'out', date: t.date, doc: t.doc, d: `${cat(t.cat)} · ${t.party || ''}`, st: t.st, tx: t, l: [[(t.cat !== 'construction' && (t.coa || subCoa(t))) || OUT(t) || '4302', v - va, 0], ...(va > 0 ? [['1207', va, 0]] : []), [c, 0, v]] }); }
   });
   // the matching daily entry in the project's own company: the expense / income lands in the project, against the other company's current account
   Object.entries(S.txns || {}).map(([id, d]) => ({ id, ...d })).filter(t => posted(t)).forEach(t => {
