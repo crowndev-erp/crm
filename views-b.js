@@ -165,7 +165,7 @@ VIEWS.partners = {
     const ps = list('projects').filter(p => (p.shares || []).length).sort((a, b) => a.id.localeCompare(b.id));
     const partners = list('partners');
     const matrix = table([{ h: L('الشريك', 'Partner') }, ...ps.map(p => ({ h: CAN.approve ? `<a href="#" class="drill" data-act="editShares" data-id="${esc(p.id)}" title="${L('تعديل نسب المشروع', 'Edit shares')}">${esc(p.id)} ✎</a>` : esc(p.id), n: 1 }))], partners.map(x => `<tr>${td(`<a href="#" class="drill" data-act="partnerStmt" data-p="${esc(x.id)}" title="${L('كشف حساب الشريك', 'Partner statement')}"><b>${esc(x.name)}</b></a>`)}${ps.map(p => { const s = (p.shares || []).find(s => s.partner === x.id); return td(s ? `<span class="num">${P(s.pct)}</span>` : '<span class="mut">—</span>', 1); }).join('')}</tr>`));
-    const pid = Q.ppid && get('projects', Q.ppid) ? Q.ppid : [...ps].sort((a, b) => list('txns').filter(t => t.pid === b.id).length - list('txns').filter(t => t.pid === a.id).length)[0]?.id;
+    const pid = Q.ppid && get('projects', Q.ppid) ? Q.ppid : (() => { const n = {}; Object.values(S.txns || {}).forEach(t => { n[t.pid] = (n[t.pid] || 0) + 1; }); return [...ps].sort((a, b) => (n[b.id] || 0) - (n[a.id] || 0))[0]?.id; })();
     const rows = pid ? partnerRows(pid) : [];
     const p = get('projects', pid);
     const mCard = `<div class="card"><h2>${L('مصفوفة نسب الشراكة', 'Partnership matrix')}</h2><p class="sub">${L('نسب مستقلة لكل مشروع. اضغط على كود المشروع ✎ أو اختار المشروع من «تعديل نسب مشروع…» فوق.', 'Each project has its own shares. Click a project code ✎ to edit.')}</p>${matrix || empty(L('لا يوجد شركاء', 'No partners'))}</div>`;

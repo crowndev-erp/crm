@@ -9,7 +9,7 @@ function tfApply() {
   const view = document.getElementById('view'); if (!view) return;
   const pids = list('projects').map(p => p.id).filter(Boolean).sort((a, b) => b.length - a.length);
   [...view.querySelectorAll('table')].forEach((t, i) => {
-    if (t.closest('dialog') || t.dataset.tfOn) return;
+    if (t.closest('dialog') || t.dataset.tfOn || t.dataset.nf != null) return;
     const body = [...t.querySelectorAll('tr')].filter(tr => tr.closest('table') === t && tr.querySelector('td') && !tr.closest('tfoot'));
     if (body.length < 6) return;
     t.dataset.tfOn = 1;
