@@ -88,6 +88,7 @@
       ['vault', 'أرشيف المرفقات', 'Document vault', 'vault', V('vault')],
       ['users', 'المستخدمون والصلاحيات', 'Users & permissions', 'users', V('users')],
       ['audit', 'سجل التدقيق', 'Audit trail', 'audit', V('audit')],
+      ['check', 'فحص الحسابات', 'Accounts health check', 'audit', V('check')],
       ...(VIEWS.backup ? [['backup', 'النسخ الاحتياطي', 'Backup', 'backup', V('backup')]] : [])] }
   ];
   VIEWS.liabsList = VIEWS.liabs;
@@ -150,7 +151,7 @@ window.render = function () {
     const view = document.getElementById('view');
     const focus = document.activeElement?.dataset?.inp, caret = document.activeElement?.selectionStart;
     let html;
-    if (window.ACCESS && !ACCESS.see(r) && ACCESS.see('me') && ACCESS.me()?.role === 'emp' && !location.hash.startsWith('#me')) { location.replace('#me/main'); return; }
+    if (window.ACCESS && !ACCESS.see(r) && ACCESS.see('me') && (ACCESS.me()?.role === 'emp' || (window.DOMAIN && ACCESS.on() && !ACCESS.me() && !(ACCESS.base || CAN).owner)) && !location.hash.startsWith('#me')) { location.replace('#me/main'); return; }
     if (typeof isLocked === 'function' && isLocked()) { document.body.classList.add('locked'); html = `<div class="card" style="text-align:center;padding:48px 20px;max-width:520px;margin:60px auto"><h2>${L('النظام غير متاح حالياً', 'The system is currently unavailable')}</h2><p class="sub">${L('برجاء المحاولة لاحقاً أو التواصل مع الدعم', 'Please try again later or contact support')}</p>${LOCK().phone ? `<p style="font-size:22px;font-weight:700" class="num">${esc(LOCK().phone)}</p>` : ''}</div>`; } else document.body.classList.remove('locked');
     if (typeof isLocked === 'function' && isLocked()) {}
     else if (window.ACCESS && !ACCESS.see(r)) html = `<div class="card"><h2>${L('مفيش صلاحية للشاشة دي', 'No access to this screen')}</h2><p class="sub">${ACCESS.on() && !ACCESS.me() ? L('حسابك لسه مش متضاف في المستخدمين. اطلب من المدير المالي يضيفك من شاشة «المستخدمون والصلاحيات».', 'Your account is not on the users list yet. Ask the finance manager to add you.') : L('اطلب الصلاحية من المدير المالي.', 'Ask the finance manager for access.')}</p></div>`;

@@ -5,7 +5,7 @@ const dtm = s => { if (!s) return ''; const d = new Date(s); return isNaN(d) ? '
 const whoStamp = r => {
   const c = r.cby || r.by, c0 = r.cat0 || '', H = r.hist || [];
   // every edit, newest first: who · when · edit type · old ← new
-  const one = (h, k) => `<div style="margin-top:3px;white-space:normal"><span class="pill mut">${k}</span> <b>${esc(uname(h.by))}</b> · ${dtm(h.at)}${edType(h) ? ` <span class="pill warn">${esc(edType(h))}</span>` : ''}${h.what ? `<br><span class="note">${esc(String(h.what).slice(0, 160))}</span>` : ''}</div>`;
+  const one = (h, k) => `<div style="margin-top:3px;white-space:normal"><span class="pill mut">${k}</span> <b>${esc(uname(h.by))}</b> · ${dtm(h.at)}${edType(h) ? ` <span class="pill warn">${esc(edType(h))}</span>` : ''}${h.what ? `<br><span class="note">${esc(String(h.what).replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').slice(0, 160))}</span>` : ''}</div>`;
   const edits = H.length ? `<br>${L('التعديلات', 'Edits')} (${N(H.length)}):` + H.map((h, i) => [h, i]).reverse().slice(0, 6).map(([h, i]) => one(h, L(`تعديل ${i + 1}`, `Edit ${i + 1}`))).join('') + (H.length > 6 ? `<span class="note">${L(`و ${H.length - 6} أقدم — في «عرض» السند`, `+${H.length - 6} older`)}</span>` : '') : '';
   return `<span class="sub" style="white-space:nowrap;line-height:1.5">${L('أنشأه', 'Created by')} <b>${esc(uname(c))}</b>${c0 ? ` · ${dtm(c0)}` : ''}${edits || (r.by && r.by !== c ? `<br>${L('آخر تعديل', 'Last edit')} <b>${esc(uname(r.by))}</b> · ${dtm(r.at)}` : '')}</span>`;
 };
@@ -64,7 +64,7 @@ ACT.landTx = el => {
       f.querySelector('[name=pid]').onchange = e => { const lo = get('projects', e.target.value)?.lo; if (lo && !f.querySelector('[name=party]').value) f.querySelector('[name=party]').value = lo; };
       f.querySelector('[data-ok]').onclick = async () => {
         const o = readForm(f); if (!o.pid || !(o.amount > 0) || !o.acc) return toast(L('المشروع والمبلغ والخزينة مطلوبين', 'Project, amount and account are required'));
-        if (await save('txns', uid('t'), { dir: 'out', cat: 'land', sub: o.sub, pid: o.pid, party: o.party || '', amount: +o.amount, date: o.date, acc: o.acc, method: o.method, doc: o.doc || '', note: o.note || '', st: 'draft' })) dlg().close();
+        if (await save('txns', uid('t'), { dir: 'out', cat: 'land', sub: o.sub, pid: o.pid, party: o.party || '', amount: +o.amount, date: o.date, acc: o.acc, method: o.method, doc: o.doc || '', note: o.note || (o.cust ? get('customers', o.cust)?.name || '' : ''), fromColl: o.dir === 'out' && !!f.querySelector('[name=fromColl]')?.checked, cust: o.cust || '', st: 'draft' })) dlg().close();
       };
     });
 };
@@ -77,7 +77,9 @@ ACT.partnerTx = el => {
     ${fld('pid', L('المشروع', 'Project'), opt([['', L('— اختر المشروع —', '— project —')]]) + projOpts(pid0), 'select')}${fld('partner', L('الشريك', 'Partner'), pOpts(pid0), 'select')}
     ${fld('amount', L('المبلغ', 'Amount'), '', 'number')}${fld('date', L('التاريخ', 'Date'), TODAY, 'date')}
     ${fld('acc', L('الخزينة / البنك', 'Account'), opt([['', '—']]) + accOpts(), 'select')}${fld('method', L('الطريقة', 'Method'), optMap(METHODS, 'transfer'), 'select')}
-    ${fld('doc', L('رقم الشيك / المستند', 'Cheque / document no.'), '')}${fld('note', L('البيان', 'Description'), '', 'text', 'wide')}</div>
+    ${fld('doc', L('رقم الشيك / المستند', 'Cheque / document no.'), '')}${fld('note', L('البيان', 'Description'), '', 'text', 'wide')}
+    <label class="f wide" style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="fromColl"> ${L('من تحصيل عميل — الشريك استلم قسط / دفعة عميل بنفسه (بتظهر باللون الأخضر في تقرير «تحصيلات استلمها الشركاء»)', 'From a customer collection — the partner took the customer payment himself')}</label>
+    ${fld('cust', L('العميل (لو من تحصيل)', 'Customer (if from a collection)'), opt([['', '—'], ...list('customers').sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar')).map(c => [c.id, c.name])]), 'select', 'wide')}</div>
     <p class="note">${L('السند بيروح للاعتماد. بعد اعتماده بيظهر في «كشف حساب الشركاء» (الإيداعات والمسحوبات والرصيد) ومش بيتحسب مصروف على المشروع.', 'Goes for approval, then shows in the partner statement; not a project cost.')}</p>`,
     `<button class="btn pri" data-ok>${L('حفظ', 'Save')}</button>`, f => {
       f.querySelector('[name=pid]').onchange = e => { f.querySelector('[name=partner]').innerHTML = pOpts(e.target.value); };

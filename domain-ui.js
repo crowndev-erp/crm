@@ -17,7 +17,7 @@
   const isOwner = () => DOMAIN_USERS.me().role === 'owner';
   { const base = VIEWS.users.render; VIEWS.users.render = function () {
     const P = DOMAIN_USERS.list().sort((a, b) => (b.role === 'owner') - (a.role === 'owner') || a.email.localeCompare(b.email));
-    return `<div class="card"><h2>${L('الإيميلات المسموح لها تدخل السيستم', 'E-mails allowed to sign in')} <small>${N(P.length)}</small></h2>
+    return `<div class="card"><h2>${L('الإيميلات المسموح لها تدخل السيستم', 'E-mails allowed to sign in')} <small>${N(P.length)}</small> ${S.settings?.srvsec?.v >= 2 ? `<span class="pill ok">🛡 ${L('الصلاحيات مقفولة على السيرفر', 'Server-side access on')}</span>` : `<span class="pill warn">${L('حماية السيرفر لسه ماتشغّلتش', 'Server-side access not installed')}</span>`}</h2>
       <p class="sub">${L('1) ضيف إيميل الموظف هنا. 2) يفتح عنوان السيستم ويدوس «أول مرة؟ فعّل حسابك» ويعمل كلمة سر بنفسه ويأكد الإيميل. 3) بعدها يظهر في «+ مستخدم» تحت، وتحدد دوره وصلاحياته. محدش يقدر يدخل بإيميل مش في القايمة دي، وأي إيميل تعمله «إيقاف» بيتقفل عليه السيستم فوراً.', '1) Add the e-mail. 2) The person activates the account. 3) Then give the role below.')}</p>
       ${isOwner() ? `<div class="bar" style="flex-wrap:wrap"><label class="f" style="max-width:260px">${L('الإيميل', 'E-mail')}<input id="duE" type="email" dir="ltr"></label><label class="f" style="max-width:220px">${L('الاسم', 'Name')}<input id="duN"></label><button class="btn pri" data-act="duAdd">${L('إضافة', 'Add')}</button></div>` : ''}
       ${table([{ h: L('الإيميل', 'E-mail') }, { h: L('الاسم', 'Name') }, { h: L('الحالة', 'Status') }, { h: '' }],

@@ -35,7 +35,7 @@ const FIN_ONLY = ['dash', 'summary', 'reports', 'coa', 'partners'];
 const roleLab = k => ROLES[k] ? L(ROLES[k][0], ROLES[k][1]) : k;
 window.ACCESS = {
   base: null,
-  on() { return !!(db && Object.keys(S.members || {}).length); },
+  on() { return !!(db && (window.DOMAIN || Object.keys(S.members || {}).length)); },
   me() { return (S.members || {})[ME.id] || null; },
   admin() { const b = this.base || CAN; return !!b.owner || (!this.on() ? !!b.approve : this.me()?.role === 'fin' && !!b.approve); },
   lvl(mod) {
@@ -45,7 +45,8 @@ window.ACCESS = {
     if (mod === 'access') return this.admin() ? 3 : this.lvl('audit');
     mod = MOD_ALIAS[mod] || mod;
     if (FIN_ONLY.includes(mod) && !this.fullFin()) return 0;
-    const m = this.me(); if (!m || m.active === false) return 0;
+    const m = this.me(); if (!m) return window.DOMAIN && mod === 'me' ? 1 : 0;   // domain: an activated account not yet given a role sees only «صفحتي»
+    if (m.active === false) return 0;
     if (m.role === 'emp') return mod === 'me' ? 2 : 0;           // an employee sees his own page and nothing else
     if (mod === 'me') return m.emp ? 1 : 0;
     const p = m.perm || (ROLES[m.role] || ROLES.custom)[2](); return +(p[mod] ?? 0);
@@ -75,6 +76,8 @@ const canImport = () => { const b = (window.ACCESS && ACCESS.base) || CAN; if (b
 const EMP_OWN = { employees: x => x.id, attm: x => x.emp, leaves: x => x.emp, hrx: x => x.emp, slips: x => x.emp };
 window.ACLF = (c, a) => {
   const mm = window.ACCESS && ACCESS.on() && !(ACCESS.base || CAN).owner ? ACCESS.me() : null;
+  // domain: an activated account with no role yet sees no records at all (only the waiting page)
+  if (!mm && window.DOMAIN && window.ACCESS && ACCESS.on() && !(ACCESS.base || CAN).owner) return c === 'settings' || c === 'members' ? a : [];
   // an employee sees his own HR records; a direct manager also sees his team's profile, attendance and requests
   const mine = c => { const f = EMP_OWN[c]; if (!f || !mm.emp) return []; const team = ['employees', 'attm', 'leaves'].includes(c) ? new Set([mm.emp, ...Object.entries(S.employees || {}).filter(([, e]) => e.mgr === mm.emp).map(([k]) => k)]) : new Set([mm.emp]); return a.filter(x => team.has(f(x)) && (c !== 'slips' || x.pub)); };
   if (mm && mm.role === 'emp') { if (c === 'settings' || c === 'members') return a; return mine(c); }
@@ -85,8 +88,12 @@ window.ACLF = (c, a) => {
   if (c === 'cheques') return a.filter(x => s.has(x.acc));
   // vouchers: only the ones this user issued in his own boxes — plus construction vouchers waiting for (or approved by) him as project manager
   const me = ME.id, pm = typeof canPm === 'function' && canPm();
-  return a.filter(x => (s.has(x.acc) && x.cby === me) || (pm && (x.st === 'pending_pm' || x.ap?.pm?.by === me)));
+  const r = new Set(ACCESS.me()?.racc || []);
+  return a.filter(x => (s.has(x.acc) && x.cby === me) || (r.has(x.acc) && x.dir === 'in' && x.cby === me) || (pm && (x.st === 'pending_pm' || x.ap?.pm?.by === me)));
 };
+// boxes / banks he may only RECEIVE into: no balance, no payments, no transfers out — the receipt waits for the finance manager
+const raccPick = sel => `<div class="f wide"><span>${L('خزائن وبنوك يستلم عليها بس', 'Receive-only boxes & banks')}</span><div style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:4px">${Object.entries(S.accounts || {}).sort((a, b) => String(a[1].name).localeCompare(String(b[1].name), 'ar')).map(([id, a]) => `<label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" name="racc_${esc(id)}" ${sel.includes(id) ? 'checked' : ''}>${esc(a.name)}</label>`).join('')}</div>
+  <p class="note">${L('يقدر يعمل عليها «سند قبض» بس (زي عميل دفع تحويل على البنك). مش بيشوف رصيدها ولا حركاتها، ومايقدرش يصرف أو يحوّل منها، والسند بيستنى اعتماد المدير المالي. لو الخزينة متعلّمة فوق كمان، اللي فوق هو اللي بيمشي.', 'Receipt vouchers only. No balance, no movements, no payments or transfers out; the receipt waits for the finance manager.')}</p></div>`;
 const accPick = (sel, all) => `<div class="f wide"><span>${L('الخزائن والبنوك المخصصة له', 'Assigned cash boxes & banks')}</span><div style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:4px">${Object.entries(S.accounts || {}).sort((a, b) => String(a[1].name).localeCompare(String(b[1].name), 'ar')).map(([id, a]) => `<label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" name="acc_${esc(id)}" ${sel.includes(id) ? 'checked' : ''}>${esc(a.name)} <span class="note">· ${esc(L(...COMPANIES[accCo(a)]))}</span></label>`).join('') || `<span class="note">${L('لا توجد خزائن', 'No accounts')}</span>`}</div>
   <p class="note">${L('المحاسب بيشوف الخزائن دي بس وأرصدتها وسنداتها. المدير المالي بيشوف الكل.', 'The user sees only these, their balances and vouchers. The finance manager sees all.')}</p></div>
   <label class="f wide" style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="seeAll" ${all ? 'checked' : ''}> ${L('يشوف كل الخزائن والأرصدة وتحليل المشروعات (زي المدير المالي)', 'Sees every treasury, balance and project analysis (like the finance manager)')}</label>`;
@@ -98,8 +105,8 @@ VIEWS.users = {
     const adm = ACCESS.admin();
     return `<div class="card"><h2>${L('إزاي تضيف مستخدم', 'How to add a user')}</h2><ol class="sub" style="line-height:2">
       <li>${L('دوس «+ مستخدم»، ابحث باسمه أو إيميله، واختار دوره (مدير مالي، محاسب، أمين خزينة، مبيعات، مقاولات…). تقدر تعدّل صلاحية كل شاشة لوحدها: ممنوع / عرض / إدخال / اعتماد.', 'Press “+ User”, search by name or email, choose a role, and fine-tune each screen: none / view / enter / approve.')}</li>
-      <li>${L('شارك الصفحة معاه من زرار المشاركة (Share) فوق: «Can edit» لأي حد هيدخل أو يعتمد بيانات، و«Can view» للعرض فقط.', 'Share the page with them from the Share button: “Can edit” for anyone entering or approving data, “Can view” for view only.')}</li>
-      <li>${L('أول ما تضيف أول مستخدم هنا، أي حد مش في القائمة مش هيشوف أي بيانات حتى لو الصفحة متشاركة معاه. المالك دايماً عنده كل الصلاحيات.', 'Once the first user is added, anyone not on this list sees nothing even if the page is shared with them. The owner always has full access.')}</li></ol></div>
+      ${window.DOMAIN ? `<li>${L('قبلها: ضيف إيميله في «الإيميلات المسموح لها تدخل السيستم» فوق، وهو يفتح لينك السيستم ويدوس «أول مرة؟ فعّل حسابك». بعد ما يفعّل، اسمه يظهر في البحث هنا.', 'First add his e-mail above; he activates from «First time?».')}</li><li>${L('أي حد فعّل حسابه ولسه ماحددتلوش دور هنا، بيشوف «صفحتي» بس ومش بيوصله أي بيانات.', 'Until you give him a role he sees only «My page».')}</li>` : `<li>${L('شارك الصفحة معاه من زرار المشاركة (Share) فوق: «Can edit» لأي حد هيدخل أو يعتمد بيانات، و«Can view» للعرض فقط.', 'Share the page with them from the Share button: “Can edit” for anyone entering or approving data, “Can view” for view only.')}</li>
+      <li>${L('أول ما تضيف أول مستخدم هنا، أي حد مش في القائمة مش هيشوف أي بيانات حتى لو الصفحة متشاركة معاه. المالك دايماً عنده كل الصلاحيات.', 'Once the first user is added, anyone not on this list sees nothing even if the page is shared with them. The owner always has full access.')}</li>`}</ol></div>
       <div class="card"><div class="bar"><h2 class="grow">${L('المستخدمون', 'Users')} <small>${N(ms.length)}</small></h2>${(ACCESS.base || CAN).owner ? `<button class="btn" data-act="sysLock">${typeof LOCK === 'function' && LOCK().on ? L('🔓 فتح النظام', '🔓 Unlock system') : L('🔒 قفل النظام / صيانة', '🔒 Lock system')}</button> ` : ''}${adm ? `<button class="btn pri" data-act="userEdit">${L('+ مستخدم', '+ User')}</button>` : ''}</div>
       ${ms.length ? table([{ h: L('الاسم', 'Name') }, { h: L('الدور', 'Role') }, { h: L('الشاشات المسموحة', 'Screens') }, { h: L('الحالة', 'Status') }, { h: '' }],
         ms.map(m => { const p = m.perm || (ROLES[m.role] || ROLES.custom)[2](); const ok = MODS.filter(([k]) => +p[k] > 0);
@@ -123,6 +130,7 @@ ACT.userEdit = el => {
     <div class="f wide"><span>${L('المشروعات اللي يشوفها (سيبها كلها فاضية = كل المشروعات)', 'Projects this user can see (none ticked = all)')}</span><div style="display:flex;gap:6px 16px;flex-wrap:wrap;margin-top:4px;max-height:160px;overflow:auto">${Object.entries(S.projects || {}).sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true })).map(([k, p]) => `<label style="display:flex;gap:5px;align-items:center"><input type="checkbox" name="pj_${esc(k)}" ${(m.pids || []).includes(k) ? 'checked' : ''}> ${esc(k)}${p.name && p.name !== k ? ' · ' + esc(p.name) : ''}</label>`).join('')}</div></div>
     <div class="f wide"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" name="crmMgr" ${m.crmMgr ? 'checked' : ''}> ${L('مدير مبيعات (يشوف كل عملاء الفريق ويحوّلهم ويوافق على طلبات التحويل)', 'Sales manager (sees all leads, transfers them)')}</label></div>
     ${accPick(m.accs || [], !!m.seeAll)}
+    ${raccPick(m.racc || [])}
     <div class="wide" id="pgrid">${permGrid(p0)}</div></div>`,
     `${id0 && id0 !== ME.id ? `<button class="btn" data-del>${L('حذف المستخدم', 'Remove user')}</button>` : ''}<button class="btn pri" data-ok>${L('حفظ', 'Save')}</button>`, f => {
       $n(f, 'role').onchange = () => { f.querySelector('#pgrid').innerHTML = permGrid(ROLES[$n(f, 'role').value][2]()); };
@@ -143,7 +151,7 @@ ACT.userEdit = el => {
         if (!cos.length) return toast(L('اختار شركة واحدة على الأقل', 'Choose at least one company'));
         const offCo = accs.filter(id => !cos.includes(accCo(S.accounts[id]))).map(id => S.accounts[id].name);
         if (offCo.length) setTimeout(() => toast(L(`ملحوظة: ${offCo.join('، ')} تبع شركة مش متعلّمة له — هتظهرله برضه لأنها مخصصة له بالاسم، والسندات عليها بتتسجل باسم شركتها`, `Note: ${offCo.join(', ')} belong to a company not ticked for him — still shown because assigned by name`)), 2600);
-        if (await save('members', uid2, { role, perm, active, accs, seeAll, cos, pids: Object.keys(S.projects || {}).filter(k => f.querySelector(`[name="pj_${CSS.escape(k)}"]`)?.checked), scr: typeof scrRead === 'function' ? scrRead(f) : (m.scr || null), emp: f.querySelector('[name=emp]')?.value || '', exp: !!f.querySelector('[name=exp]')?.checked, imp: !!f.querySelector('[name=imp]')?.checked, crmMgr: !!f.querySelector('[name=crmMgr]')?.checked }, id0 ? 'edit-user' : 'add-user')) { dlg().close(); toast(L('تم حفظ المستخدم — متنساش تشارك الصفحة معاه', 'User saved — remember to share the page with them')); }
+        if (await save('members', uid2, { role, perm, active, accs, seeAll, cos, pids: Object.keys(S.projects || {}).filter(k => f.querySelector(`[name="pj_${CSS.escape(k)}"]`)?.checked), scr: typeof scrRead === 'function' ? scrRead(f) : (m.scr || null), emp: f.querySelector('[name=emp]')?.value || '', exp: !!f.querySelector('[name=exp]')?.checked, imp: !!f.querySelector('[name=imp]')?.checked, crmMgr: !!f.querySelector('[name=crmMgr]')?.checked, racc: Object.keys(S.accounts || {}).filter(id => f.querySelector(`[name="racc_${CSS.escape(id)}"]`)?.checked && !accs.includes(id)) }, id0 ? 'edit-user' : 'add-user')) { dlg().close(); toast(L('تم حفظ المستخدم — متنساش تشارك الصفحة معاه', 'User saved — remember to share the page with them')); }
       };
     });
 };

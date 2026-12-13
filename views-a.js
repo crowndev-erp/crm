@@ -23,17 +23,18 @@ VIEWS.dash = {
     const vend = list('vendors').map(vendorStats);
     const payable = -sum(vend.filter(v => v.net < 0), v => v.net);
     const in90 = addD(TODAY, 90);
-    const lia90 = sum(liabItems().filter(x => !x.s.paid && x.s.d <= in90), x => x.amt);
+    // obligations = loan / liability installments + our cheques still to be cashed (issued, or bounced and still owed)
+    const lia90 = sum(liabItems().filter(x => !x.s.paid && x.s.d <= in90), x => x.amt) + sum(list('cheques').filter(q => q.dir === 'out' && ['issued', 'bounced'].includes(q.status) && (q.due || '') <= in90), q => +q.amount || 0);
     const fc = forecast(6);
     const mx = Math.max(1, ...fc.map(x => Math.max(x.in, x.out)));
     const mname = k => { const [y, m] = k.split('-'); return new Date(+y, +m - 1, 1).toLocaleDateString(LANG === 'en' ? 'en-GB' : 'ar-EG-u-nu-latn', { month: 'short', year: '2-digit' }); };
     const projs = list('projects').sort((a, b) => a.id.localeCompare(b.id));
     const soon = [...liabItems().filter(x => !x.s.paid && x.s.d <= addD(TODAY, 30)).map(x => ({ d: x.s.d, t: esc(x.l.creditor), s: `${lab(LIAB_T, x.l.type)} · ${L('قسط رقم', 'Installment')} ${esc(x.s.n ?? x.i + 1)}`, a: x.amt })),
-      ...list('cheques').filter(q => q.dir === 'out' && q.status === 'issued' && q.due <= addD(TODAY, 30)).map(q => ({ d: q.due, t: esc(q.party), s: `${L('شيك صادر رقم', 'Cheque out no.')} ${esc(q.no)}`, a: q.amount }))].sort((a, b) => a.d.localeCompare(b.d));
+      ...list('cheques').filter(q => q.dir === 'out' && ['issued', 'bounced'].includes(q.status) && q.due <= addD(TODAY, 30)).map(q => ({ d: q.due, t: esc(q.party), s: `${L('شيك صادر رقم', 'Cheque out no.')} ${esc(q.no)}`, a: q.amount }))].sort((a, b) => a.d.localeCompare(b.d));
     return filt + `<div class="kpis">
       ${kpi(L('صافي الرصيد النقدي', 'Net cash position'), M(cash), L('كل الخزائن والبنوك بالجنيه', 'All cash & banks in EGP'), true)}
-      ${kpi(L('إجمالي التحصيلات', 'Total collections'), M(f.in), L('كل المشروعات', 'All projects'))}
-      ${kpi(L('إجمالي المنصرف', 'Total payments'), M(f.out))}
+      ${(() => { const r = k => f.rows.find(x => x.cat === k) || { in: 0, out: 0 }, sl = r('sales'), pr = r('partners'); return `${kpi(L('تحصيلات العملاء', 'Customer collections'), M(sl.in - sl.out), L(`كل الداخل: ${N(f.in)} (فيه إيداعات شركاء وقروض وغيره)`, `All money in: ${N(f.in)}`))}
+      ${kpi(L('إجمالي المنصرف', 'Total payments'), M(f.out), L(`منه مسحوبات شركاء: ${N(pr.out)}`, `incl. partner draws: ${N(pr.out)}`))}`; })()}
       ${kpi(L('متأخرات العملاء', 'Customer arrears'), `<span class="${overdue ? 'bad' : ''}">${N(overdue)}</span>`, L('كفاءة التحصيل ', 'Collection rate ') + P(dueNow ? paid / dueNow * 100 : 100))}
       ${kpi(L('مستحق للموردين والمقاولين', 'Owed to vendors'), M(payable))}
       ${kpi(L('التزامات خلال 90 يوم', 'Obligations, next 90 days'), M(lia90))}

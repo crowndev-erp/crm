@@ -57,7 +57,7 @@ const lab = (map, k) => (map[k] ? L(map[k][0], map[k][1]) : esc(k || '—'));
 const pill = (map, k) => `<span class="pill ${map[k]?.[2] || ''}">${lab(map, k)}</span>`;
 
 /* ---------- store ---------- */
-const COLS = ['projects', 'partners', 'units', 'customers', 'contracts', 'txns', 'vendors', 'certs', 'boq', 'accounts', 'cheques', 'leases', 'invoices', 'cam', 'liabs', 'vpay', 'settings', 'imports', 'audit', 'members', 'stock', 'deals', 'employees', 'attm', 'leaves', 'hrx', 'payruns', 'slips', 'msgs', 'seclog', 'brokers', 'acts', 'purch', 'tickets'];
+const COLS = ['projects', 'partners', 'units', 'customers', 'contracts', 'txns', 'vendors', 'certs', 'boq', 'accounts', 'cheques', 'leases', 'invoices', 'cam', 'liabs', 'vpay', 'settings', 'imports', 'audit', 'members', 'stock', 'deals', 'employees', 'attm', 'leaves', 'hrx', 'payruns', 'slips', 'msgs', 'seclog', 'brokers', 'acts', 'purch', 'tickets', 'cashcount'];
 const S = {}; COLS.forEach(c => (S[c] = {}));
 const LOADED = new Set();
 let db = null, U = null, ME = { id: null, name: '' }, CAN = { write: false, approve: false, owner: false }, OFFLINE = false;
@@ -150,6 +150,7 @@ async function save0(c, id, data, action) {
     return true;
   } catch (e) {
     if (e?.code === 'invalid_argument') { CAN.write = false; toast(L('تم رفض الحفظ: صلاحيتك لا تسمح بالتعديل', 'Save refused: your access does not allow changes')); }
+    else if (e?.code === 'rls_denied') toast(L('السيرفر رفض الحفظ: ده خارج صلاحياتك (خزنة أو مشروع مش متخصص لك، أو شهر مقفول)', 'The server refused: outside your access'));
     else if (e?.code === 'quota_exceeded') toast(L('امتلأت مساحة قاعدة البيانات', 'The database is full'));
     else toast(L('لم يتم الحفظ، حاول مرة أخرى', 'Not saved, please try again'));
     SAVE.n = Math.max(0, SAVE.n - 1); SAVE.err = true; paintSave();

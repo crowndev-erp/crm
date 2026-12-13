@@ -146,7 +146,9 @@
     wt = 0; const batch = wq.splice(0, 400); if (!batch.length) return;
     const rows = new Map(); batch.forEach(b => rows.set(b.c + '\u0001' + b.id, { col: b.c, id: b.id, data: b.data }));
     const { error } = await sb.from('records').upsert([...rows.values()], { onConflict: 'col,id' });
-    batch.forEach(b => error ? b.no(Object.assign(new Error(error.message), { code: error.code || 'db' })) : b.ok());
+    if (error && rows.size > 1) {   // one refused row must not sink the others: retry them one by one
+      for (const b of batch) { const { error: e1 } = await sb.from('records').upsert({ col: b.c, id: b.id, data: b.data }, { onConflict: 'col,id' }); e1 ? b.no(Object.assign(new Error(e1.message), { code: /row-level security|backdate/i.test(e1.message) ? 'rls_denied' : (e1.code || 'db') })) : b.ok(); }
+    } else batch.forEach(b => error ? b.no(Object.assign(new Error(error.message), { code: /row-level security|backdate/i.test(error.message) ? 'rls_denied' : (error.code || 'db') })) : b.ok());
     if (wq.length) wt = setTimeout(flush, 0);
   };
   const query = (c, q = {}) => ({
