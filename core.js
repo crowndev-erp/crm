@@ -150,7 +150,7 @@ async function save0(c, id, data, action) {
     return true;
   } catch (e) {
     if (e?.code === 'invalid_argument') { CAN.write = false; toast(L('تم رفض الحفظ: صلاحيتك لا تسمح بالتعديل', 'Save refused: your access does not allow changes')); }
-    else if (e?.code === 'rls_denied') toast(L('السيرفر رفض الحفظ: ده خارج صلاحياتك (خزنة أو مشروع مش متخصص لك، أو شهر مقفول)', 'The server refused: outside your access'));
+    else if (e?.code === 'rls_denied') { const m = String(e.message || '').match(/(?:backdate|locked|overdraft):\s*([^\n]+)/); toast(m ? L('السيرفر رفض: ', 'Server refused: ') + m[1] : L('السيرفر رفض الحفظ: ده خارج صلاحياتك (خزنة أو مشروع مش متخصص لك، أو شهر مقفول)', 'The server refused: outside your access')); }
     else if (e?.code === 'quota_exceeded') toast(L('امتلأت مساحة قاعدة البيانات', 'The database is full'));
     else toast(L('لم يتم الحفظ، حاول مرة أخرى', 'Not saved, please try again'));
     SAVE.n = Math.max(0, SAVE.n - 1); SAVE.err = true; paintSave();
