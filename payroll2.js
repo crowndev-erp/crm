@@ -54,7 +54,7 @@ payLine = function (eid, ym) {
 })();
 /* ---------- monthly inputs grid ---------- */
 ACT.payIn = el => {
-  const ym = el.dataset.m, es = list('employees').filter(e => e.active !== false).sort((a, b) => String(a.ecode || a.code || '').localeCompare(String(b.ecode || b.code || ''), 'en', { numeric: true }));
+  const ym = el.dataset.m, es = payEmps().sort((a, b) => String(a.ecode || a.code || '').localeCompare(String(b.ecode || b.code || ''), 'en', { numeric: true }));
   if (runOf(ym)?.st === 'paid') return toast(L('مسير الشهر ده اتصرف خلاص', 'That month is already paid'));
   const inp = (e, k, ph) => `<input type="number" step="0.25" data-e="${esc(e.id)}" data-k="${k}" value="${esc(payIn(e.id, ym)?.[k] ?? '')}" placeholder="${esc(ph)}" style="width:90px">`;
   modal(L('مدخلات الشهر', 'Monthly inputs') + ' — ' + ymLabel(ym), `<p class="sub">${L('سيب الخانة فاضية عشان تتحسب من البصمة (الرقم الرمادي). «جزاءات أخرى» بالجنيه، والسالب بيتضاف للموظف.', 'Leave empty to use the fingerprint figure.')}</p>
@@ -69,7 +69,7 @@ ACT.payIn = el => {
 };
 /* ---------- payroll run screen ---------- */
 VIEWS.hr.run = function (ym) {
-  const r = runOf(ym), es = list('employees').filter(e => e.active !== false), lines = r?.lines || es.map(e => payLine(e.id, ym));
+  const r = runOf(ym), es = payEmps(), lines = r?.lines || es.map(e => payLine(e.id, ym));
   const ids = r ? (r.txns || [r.txn]).filter(Boolean) : [], txs = ids.map(id => S.txns?.[id]).filter(Boolean);
   const st = r ? (r.st === 'paid' ? 'paid' : txs.some(t => t.st === 'rejected') ? 'rej' : 'sent') : 'draft';
   const STL = { draft: [L('مسودة', 'Draft'), 'warn'], sent: [L('في الاعتمادات — بانتظار المدير المالي', 'Waiting for finance'), 'warn'], rej: [L('مرفوض من المالية — عدّل وابعت تاني', 'Rejected'), 'bad'], paid: [L('اتعتمد واتصرف واتنشر للموظفين', 'Paid & published'), 'ok'] };
@@ -87,7 +87,7 @@ VIEWS.hr.run = function (ym) {
 };
 /* ---------- send: bank part → Crown HQ, cash part → projects, optional insurance voucher ---------- */
 ACT.runSend = el => {
-  const ym = el.dataset.m, old = runOf(ym), lines = list('employees').filter(e => e.active !== false).map(e => payLine(e.id, ym)), Y = PAYS();
+  const ym = el.dataset.m, old = runOf(ym), lines = payEmps().map(e => payLine(e.id, ym)), Y = PAYS();
   if (!lines.length) return toast(L('مفيش موظفين', 'No employees'));
   const bankT = sum(lines, l => l.bank), byP = {}; lines.forEach(l => l.split.forEach(s => byP[s.pid] = (byP[s.pid] || 0) + Math.round(l.cash * s.pct)));
   const ins = sum(lines, l => l.empIns + l.coIns), taxT = Math.round(sum(lines, l => l.taxM || 0)), accs = list('accounts');
@@ -110,7 +110,7 @@ ACT.runSend = el => {
         if (o.tx && taxT) { const id = uid('t'); if (await save('txns', id, { ...base, cat: 'tax', sub: L('ضريبة كسب العمل', 'Salary tax'), amount: taxT, acc: o.accB, pid: o.hq || '', party: L('مصلحة الضرائب المصرية', 'Egyptian Tax Authority'), note: `${lab} — ${L('ضريبة كسب العمل المستقطعة', 'salary tax withheld')}` }, 'payroll-send')) ids.push(id); }
         for (const t of (old?.txns || [old?.txn]).filter(Boolean)) { const x = S.txns?.[t]; if (x && x.st !== 'approved') { const { id: _x, by: _b, at: _a, ...pd } = x; await save0('txns', t, { ...pd, st: 'cancelled' }, 'payroll-replace'); } }
         const { id: _i, by: _b, at: _a, ...keep } = old || {};
-        await save('payruns', rid, { ...keep, ym, lines, total: sum(lines, l => l.net), acc: o.accB || o.accC, txn: ids[0] || '', txns: ids, st: 'sent', sentBy: ME.id || '', sentAt: new Date().toISOString() }, 'payroll-run');
+        await save('payruns', rid, { ...keep, co: keep.co || payCo(), ym, lines, total: sum(lines, l => l.net), acc: o.accB || o.accC, txn: ids[0] || '', txns: ids, st: 'sent', sentBy: ME.id || '', sentAt: new Date().toISOString() }, 'payroll-run');
       } finally { delete S.__bulk; }
       dlg().close(); toast(L(`المسير راح للاعتمادات ✓ (${ids.length} سند)`, `Sent ✓ (${ids.length} vouchers)`)); render();
     });

@@ -113,7 +113,7 @@ VIEWS.hr = {
       <p class="note">${L('السلفة والجزاء بيتخصموا من صافي شهر', 'Advances and penalties are deducted in')} ${ymLabel(ym)}، ${L('والمكافأة بتتضاف.', 'bonuses are added.')}</p>`;
   },
   run(ym) {
-    const r = runOf(ym), es = list('employees').filter(e => e.active !== false), lines = r?.lines || es.map(e => payLine(e.id, ym));
+    const r = runOf(ym), es = payEmps(), lines = r?.lines || es.map(e => payLine(e.id, ym));
     const tx = r?.txn ? S.txns?.[r.txn] : null, st = r ? (r.st === 'paid' ? 'paid' : tx && tx.st === 'rejected' ? 'rej' : 'sent') : 'draft';
     const STL = { draft: [L('مسودة (لسه محسوبة من البصمة)', 'Draft'), 'warn'], sent: [L('في الاعتمادات — بانتظار المدير المالي', 'Waiting for the finance manager'), 'warn'], rej: [L('مرفوض من المالية — عدّل وابعت تاني', 'Rejected by finance'), 'bad'], paid: [L('اتعتمد واتصرف واتنشر للموظفين', 'Approved, paid and published'), 'ok'] };
     const noAtt = lines.filter(l => !l.hasAtt).length;
@@ -143,7 +143,10 @@ VIEWS.hr = {
       <p class="note">${L('مثال: إذنين في الشهر كل إذن ساعتين، والتأخير اللي أقل من ساعتين بيتحسب إذن لحد ما الرصيد يخلص، وبعدها أي تأخير بيتخصم بالدقيقة. لو حطيت «التأخيرات المسموح بيها» = 2، أول تأخيرين بعد ما الأذونات تخلص مش هيتخصموا طالما الموظف ما استخدمش كل أذوناته.', 'Example: 2 permissions of 2 hours each per month.')}</p></div>`;
   }
 };
-const runOf = ym => Object.values(S.payruns || {}).find(r => r.ym === ym && r.st !== 'void');
+// payroll runs are per company: the company shown now (or the HR default company when «all» is shown)
+const payCo = () => { const k = typeof curCo === 'function' ? curCo() : 'all'; return k !== 'all' ? k : (typeof hrCoDef === 'function' ? hrCoDef() : 'c'); };
+const payEmps = () => list('employees').filter(e => e.active !== false && (typeof empCo !== 'function' || empCo(e) === payCo()));
+const runOf = (ym, co) => { const k = co || payCo(); return Object.values(S.payruns || {}).find(r => r.ym === ym && r.st !== 'void' && (r.co && COMPANIES[r.co] ? r.co : (typeof hrCoDef === 'function' ? hrCoDef() : 'c')) === k); };
 ACT.hrT = el => { Q.hrT = el.dataset.k; render(); };
 ACT.hrM = el => { Q.hrM = el.value; render(); };
 ACT.hrE = el => { Q.hrE = el.value; render(); };
@@ -164,6 +167,7 @@ ACT.empEdit = el => {
   const e0 = el.dataset.id ? get('employees', el.dataset.id) : null, e = e0 || { active: true, hireD: TODAY };
   modal(e0 ? L('تعديل موظف', 'Edit employee') : L('موظف جديد', 'New employee'), `<div class="fg">
     ${fld('name', L('الاسم', 'Name'), e.name || '', 'text', 'req')}${fld('code', L('كود البصمة (رقم الموظف على الجهاز)', 'Fingerprint no.'), e.code || '')}
+    ${Object.keys(COMPANIES).length > 1 ? fld('co', L('الشركة اللي الموظف تبعها', 'Company'), opt(Object.keys(COMPANIES).map(k => [k, L(...COMPANIES[k])]), e.co || (typeof curCo === 'function' && curCo() !== 'all' ? curCo() : hrCoDef())), 'select') : ''}
     ${fld('job', L('الوظيفة', 'Job'), e.job || '')}${fld('dept', L('القسم / المشروع', 'Department'), e.dept || '')}${fld('phone', L('موبايل (للواتساب)', 'Mobile'), e.phone || '')}${fld('email', L('الإيميل', 'Email'), e.email || '', 'email')}
     ${fld('basic', L('الراتب الأساسي', 'Basic salary'), e.basic || '', 'number')}${fld('allow', L('البدلات الثابتة', 'Fixed allowances'), e.allow || '', 'number')}${fld('hireD', L('تاريخ التعيين', 'Hire date'), e.hireD || '', 'date')}
     ${fld('start', L('بداية دوام خاصة (اختياري)', 'Own start time'), e.start || '', 'time')}${fld('end', L('نهاية دوام خاصة (اختياري)', 'Own end time'), e.end || '', 'time')}${fld('leaveDays', L('رصيد إجازة خاص (اختياري)', 'Own leave days'), e.leaveDays || '', 'number')}

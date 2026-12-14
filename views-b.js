@@ -102,7 +102,7 @@ function payInst(cid, n) {
         const qid = uid('q'); part.s = 'cheque'; part.chq = qid; part.pm = 'bank'; part.ins = 'cheque';
         inst[n] = part; const { id: _i, by: _b, at: _a, ...d } = cur;
         if (!(await save('contracts', cid, { ...d, inst }, 'collect'))) return;
-        await save('cheques', qid, { dir: 'in', no: o.chq, bank: o.bank, due: o.due, amount: o.amount, party, status: 'portfolio', contract: cid, inst: n, acc: o.acc, pid: cur.pid, doc: o.doc });
+        await save('cheques', qid, { dir: 'in', no: o.chq, bank: o.bank, due: o.due, amount: o.amount, party, status: 'portfolio', contract: cid, inst: n, acc: o.acc, pid: cur.pid, doc: o.doc, rcv: o.date || TODAY });
       } else {
         const tid = uid('t'); part.s = 'paid'; part.pd = o.date; part.tx = tid; part.pm = o.method === 'cash' ? 'cash' : 'bank';
         inst[n] = part; const { id: _i, by: _b, at: _a, ...d } = cur;

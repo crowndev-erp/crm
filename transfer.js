@@ -7,13 +7,13 @@ ACT.restoreBackup = () => {
   if (window.LOCAL) return toast(L('في النسخة اللي على الجهاز استخدم «أدوات النسخة التجريبية»', 'Use the device tools here'));
   let data = null;
   modal(L('رفع نسخة احتياطية كاملة على النظام ده', 'Load a full backup into this system'), `<p class="sub">${L('اختار ملف النسخة الاحتياطية (crown-erp-backup-….json) اللي نزّلته من النسخة اللي على الجهاز أو من نسخة أونلاين تانية. كل السجلات هتتضاف هنا بنفس حالتها وأرقامها واعتماداتها. المستخدمين والصلاحيات وسجل التدقيق مش بيتنقلوا — بتضيفهم هنا من «المستخدمون والصلاحيات».', 'Choose the backup file. Records keep their status, numbers and approvals. Users and the audit trail are not copied.')}</p>
-    <div class="fg"><label class="f wide">${L('ملف النسخة', 'Backup file')}<input type="file" name="file" accept=".json,application/json"></label></div><div id="rbPrev"></div>
+    <div class="fg"><label class="f wide">${L('ملف النسخة', 'Backup file')}<input type="file" name="file" accept=".json,.crownbak,application/json"></label><label class="f wide">${L('كلمة سر النسخة (للنسخة المشفّرة اللي بتوصل على الإيميل .crownbak)', 'Backup password (for encrypted .crownbak files)')}<input type="password" name="bkpw" autocomplete="off" dir="ltr"></label></div><div id="rbPrev"></div>
     ${fld('confirm', L('اكتب كلمة: ارفع', 'Type: ارفع'), '')}<div class="track" style="margin-top:10px"><i id="rbPg" style="width:0%"></i></div>`,
     `<button class="btn pri" data-ok disabled>${L('رفع البيانات', 'Load data')}</button>`, f => {
       const ok = f.querySelector('[data-ok]');
       f.querySelector('[name=file]').onchange = async ev => {
         const file = ev.target.files[0]; if (!file) return;
-        try { data = JSON.parse(await file.text()); } catch (e) { f.querySelector('#rbPrev').innerHTML = `<div class="alert">${L('الملف ده مش نسخة احتياطية صالحة', 'Not a valid backup file')}</div>`; return; }
+        try { data = await bkReadFile(file, f.querySelector('[name=bkpw]')?.value || ''); } catch (e) { data = null; f.querySelector('#rbPrev').innerHTML = `<div class="alert">${e.message === 'need-pass' ? L('النسخة دي مشفّرة — اكتب كلمة السر فوق واختار الملف تاني', 'Encrypted — type the password and choose the file again') : e.message === 'bad-pass' ? L('كلمة السر غلط (أو الملف متلخبط) — اكتبها تاني واختار الملف تاني', 'Wrong password') : L('الملف ده مش نسخة احتياطية صالحة', 'Not a valid backup file')}</div>`; ev.target.value = ''; return; }
         const cols = Object.keys(data).filter(c => COLS.includes(c) && !XFER_SKIP.includes(c) && data[c] && typeof data[c] === 'object');
         const rows = cols.map(c => [c, Object.keys(data[c]).length]).filter(r => r[1]);
         const clash = sum(cols, c => Object.keys(data[c]).filter(id => S[c]?.[id]).length), here = sum(COLS.filter(c => !XFER_SKIP.includes(c)), c => Object.keys(S[c] || {}).length);

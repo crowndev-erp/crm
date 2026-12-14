@@ -19,7 +19,8 @@ function icoOf(t) {
   if (!t.pid || ['xfer', 'ico', 'loan'].includes(t.cat) || typeof accCo !== 'function') return null;
   const p = get('projects', t.pid), a = get('accounts', t.acc); if (!p || !a) return null;
   const ac = accCo(a), pc = coOf(p); if (ac === pc) return null;
-  return { ac, pc, x: ac === 'c' ? '2102' : '1209', y: pc === 'c' ? '2102' : '1209' };
+  // Crown ↔ partner projects keep their current accounts; any other pair of companies uses «جاري بين الشركات» (1209)
+  return { ac, pc, x: ac === 'c' && pc === 'p' ? '2102' : '1209', y: pc === 'c' && ac === 'p' ? '2102' : '1209' };
 }
 function journal() {
   const E = [], CERTV = new Set(list('certs').filter(c => c.st === 'approved').map(c => c.vendor));

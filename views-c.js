@@ -195,8 +195,10 @@ ACT.delRejected = async () => {
 };
 ACT.del = el => (el.dataset.c === 'txns' && get('txns', el.dataset.id)?.st === 'rejected' && (get('txns', el.dataset.id)?.cby || get('txns', el.dataset.id)?.by) !== ME.id) ? toast(L('السند المرفوض بيمسحه اللي عمله بس — عشان هو اللي يعرف لو هيعمل سند بداله أو لو فيه نقدية خرجت فعلاً', 'Only the voucher’s creator can delete a rejected voucher')) : (el.dataset.c === 'txns' && (!(isMgr() || get('txns', el.dataset.id)?.st === 'rejected') || posted(get('txns', el.dataset.id) || {}) || get('txns', el.dataset.id)?.imp)) ? toast(L('حذف السندات للمدير بس، وقبل ما يتعتمد ويتصرف', 'Only a manager can delete, and only before approval')) : modal(L('تأكيد الحذف', 'Confirm delete'), `<p>${get(el.dataset.c, el.dataset.id)?.st === 'rejected' ? L('السند مرفوض ومتسجلش في الأرصدة. لو النقدية خرجت فعلاً، ماتمسحوش — عدّله وابعته تاني. لو هتمسحه هيتمسح نهائياً ويتسجل في سجل التدقيق.', 'Rejected voucher: deleted for good and logged.') : L('سيتم حذف المسودة نهائياً ويُسجّل ذلك في سجل التدقيق.', 'The draft will be deleted and the action logged in the audit trail.')}</p>`, `<button class="btn pri" data-ok>${L('حذف', 'Delete')}</button>`, f => f.querySelector('[data-ok]').onclick = async () => { const pr = el.dataset.c === 'txns' && get('txns', el.dataset.id)?.pair; await remove(el.dataset.c, el.dataset.id); if (pr && S.txns?.[pr] && !posted(S.txns[pr])) await remove('txns', pr); dlg().close(); });
 /* transfer between cash boxes: two linked vouchers, nothing moves until the finance manager approves */
-ACT.xferTx = () => {
+ACT.xferTx = async () => {
   const mine = list('accounts'), all = Object.entries(S.accounts || {}).map(([id, a]) => ({ id, ...a }));
+  // على الدومين الموظف مش بيشوف غير خزاينه — أسماء باقي الخزائن بتيجي من السيرفر (اسم وعملة بس، من غير أرصدة) عشان يقدر يحوّل لها
+  if (window.DOMAIN && window.SB) { try { const { data } = await SB.rpc('acc_names'); const have = new Set(all.map(a => a.id)); (data || []).forEach(a => { if (a?.id && !have.has(a.id)) all.push({ id: a.id, name: a.name || a.id, type: a.type, cur: a.cur || 'EGP', co: a.co, ext: 1 }); }); } catch (e) {} }
   if (!mine.length) return toast(L('مفيش خزينة مخصصة ليك — كلّم المدير المالي', 'No cash box is assigned to you'));
   modal(L('تحويل بين الخزائن', 'Transfer between cash boxes'), `<p class="sub">${L('التحويل بيروح للمدير المالي يعتمده الأول. الفلوس مش بتخرج من الخزينة ولا بتدخل التانية غير بعد الاعتماد.', 'The transfer goes to the finance manager first. Nothing leaves or enters either box until it is approved.')}</p><div class="fg">
     ${fld('from', L('من خزينة', 'From'), opt(mine.map(a => [a.id, `${a.name} — ${L('الرصيد', 'balance')} ${N(accBal(a))} ${a.cur || 'EGP'}`])), 'select')}
@@ -204,7 +206,7 @@ ACT.xferTx = () => {
     ${fld('amount', L('المبلغ', 'Amount'), '', 'number')}${fld('date', L('التاريخ', 'Date'), TODAY, 'date')}${snFld('out')}
     ${fld('note', L('السبب / البيان', 'Reason'), '', 'textarea')}</div>`,
     `<button class="btn pri" data-ok>${L('إرسال للاعتماد', 'Send for approval')}</button>`, f => f.querySelector('[data-ok]').onclick = async e => {
-      const o = readForm(f), A = get('accounts', o.from), B = S.accounts?.[o.to];
+      const o = readForm(f), A = get('accounts', o.from), B = S.accounts?.[o.to] || all.find(a => a.id === o.to);
       if (!A || !B) return toast(L('اختار الخزينتين', 'Choose both boxes'));
       if (o.from === o.to) return toast(L('مينفعش تحوّل لنفس الخزينة', 'Choose a different box'));
       if (!(o.amount > 0)) return toast(L('المبلغ مطلوب', 'Amount required'));

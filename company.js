@@ -6,11 +6,11 @@ const CO_KEY = 'crown-co';
 // companies this user may open: owner / finance manager both; others as set on their user
 function myCos() {
   const b = (window.ACCESS && ACCESS.base) || CAN;
-  const ALL = Object.keys(COMPANIES);
-  if (b.owner || !window.ACCESS || !ACCESS.on()) return ALL;
-  const m = ACCESS.me(); if (!m) return ALL;
+  const ALL = Object.keys(COMPANIES), off = new Set(coLocked());
+  if (b.owner || !window.ACCESS || !ACCESS.on()) return b.owner ? ALL : ALL.filter(x => !off.has(x));
+  const m = ACCESS.me(); if (!m) return ALL.filter(x => !off.has(x));
   const cs = Array.isArray(m.cos) && m.cos.length ? m.cos : ALL;
-  return cs.filter(x => COMPANIES[x]);
+  return cs.filter(x => COMPANIES[x] && !off.has(x));
 }
 // the company shown now: 'p', 'c' or 'all' (both, only for users who may open both)
 function curCo() {
@@ -20,6 +20,11 @@ function curCo() {
   return mine.length > 1 ? 'all' : mine[0] || 'p';
 }
 const accCo = a => (a?.co && COMPANIES[a.co] ? a.co : 'p');
+// companies closed by the owner for everybody (settings.colock.list) — the owner still sees them
+const coLocked = () => (S?.settings?.colock?.list || []).filter(k => COMPANIES[k]);
+// HR: every employee belongs to one company (default = settings.hrco.def, else Crown internal)
+const hrCoDef = () => (S?.settings?.hrco?.def && COMPANIES[S.settings.hrco.def] ? S.settings.hrco.def : 'c');
+const empCo = e => (e?.co && COMPANIES[e.co] ? e.co : hrCoDef());
 // which company a record belongs to (null = shared, e.g. customers and vendors)
 // customers and leads follow their project; a customer with a contract follows the contract's project; tenants follow their lease
 let CUSTCO = { k: '', m: null };
@@ -37,6 +42,11 @@ function custCo(x) {
 }
 function recCo(c, x) {
   if (!x) return null;
+  if (c === 'employees') return empCo(x);
+  if (['attm', 'leaves', 'hrx', 'slips'].includes(c)) { const e = S.employees?.[x.emp]; return e ? empCo(e) : null; }
+  if (c === 'payruns') return x.co && COMPANIES[x.co] ? x.co : hrCoDef();
+  if (c === 'cashcount') { const a = x.acc && S.accounts?.[x.acc]; return a ? accCo(a) : null; }
+  if (c === 'partners') { const ks = new Set(Object.values(S.projects || {}).filter(p => (p.shares || []).some(s => s.partner === x.id)).map(coOf)); if (!ks.size) return null; const k = curCo(); return k === 'all' ? null : ks.has(k) ? k : [...ks][0]; }   // a partner shows in every company he has a share in
   if (c === 'customers') return custCo(x);
   if (c === 'projects') return coOf(x);
   if (c === 'accounts') return accCo(x);
@@ -47,7 +57,8 @@ function recCo(c, x) {
 const coOK0 = (c, x) => { const k = curCo(); if (k === 'all') return true; const r = recCo(c, x); return r == null || r === k; };
 // a cash box assigned to the user by name stays visible (with its vouchers and balance) whatever company is open
 const coOK = (c, x) => { if (coOK0(c, x)) return true; if (!['accounts', 'txns', 'cheques'].includes(c) || !window.ACCESS || !ACCESS.on()) return false; const s = ACCESS.myAccs(); return !!s && s.has(c === 'accounts' ? x.id : x.acc); };
-const CO_COLS = new Set(['customers', 'projects', 'accounts', 'txns', 'cheques', 'units', 'contracts', 'certs', 'boq', 'phases', 'leases', 'invoices', 'liabs', 'vpay', 'budgets']);
+const CO_COLS = new Set(['customers', 'projects', 'accounts', 'txns', 'cheques', 'units', 'contracts', 'certs', 'boq', 'phases', 'leases', 'invoices', 'liabs', 'vpay', 'budgets',
+  'employees', 'attm', 'leaves', 'hrx', 'slips', 'payruns', 'partners', 'cashcount', 'deals', 'tickets', 'purch', 'acts', 'cam', 'stock']);
 // chain the company filter in front of the per-user treasury filter
 (function () {
   const inner = window.ACLF;
@@ -93,7 +104,10 @@ function icoBalance() {
 
 /* ---------- system lock / maintenance mode ---------- */
 const LOCK = () => get('settings', 'lock') || {};
-const isLocked = () => !!LOCK().on && !((window.ACCESS && ACCESS.base) || CAN).owner;
+// the whole system, or every company this user works on, closed by the owner
+const isLocked = () => { const own = !!((window.ACCESS && ACCESS.base) || CAN).owner; if (own) return false; if (LOCK().on) return true;
+  if (!coLocked().length || !window.ACCESS || !ACCESS.on()) return false; const m = ACCESS.me(); if (!m) return false;
+  const cs = Array.isArray(m.cos) && m.cos.length ? m.cos : Object.keys(COMPANIES); return cs.filter(k => COMPANIES[k]).every(k => coLocked().includes(k)); };
 ACT.sysLock = () => {
   const l = LOCK();
   if (!((window.ACCESS && ACCESS.base) || CAN).owner) return toast(L('قفل النظام للمدير العام بس', 'Only the general manager can lock the system'));

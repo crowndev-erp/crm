@@ -56,7 +56,7 @@ async function addFeeAmt(t, id, kind, v) {
     const pidS = f.querySelector('[name=pid]');
     if (pidS && typeof accCo === 'function') { const n = document.createElement('p'); n.className = 'note ico-n'; n.style.cssText = 'grid-column:1/-1;color:#8a5a00'; (f.querySelector('.fg') || f.querySelector('.db')).appendChild(n);
       const icoN = () => { const a = get('accounts', acc.value), p = get('projects', pidS.value); if (!a || !p || accCo(a) === coOf(p)) { n.textContent = ''; return; }
-        n.textContent = L(`الخزينة تبع «${L(...COMPANIES[accCo(a)])}» والمشروع تبع «${L(...COMPANIES[coOf(p)])}»: السند هيتسجل في الخزينة على «${accCo(a) === 'c' ? 'جاري الشريك' : 'جاري كراون'}»، وهيتعمل قيد يومي تلقائي في حساب المشروع ${p.id} على «${coOf(p) === 'c' ? 'جاري الشريك' : 'جاري كراون'}» عشان الحسابين يطابقوا.`, 'Cross-company: booked to the current accounts on both sides automatically.'); };
+        n.textContent = L(`الخزينة تبع «${L(...COMPANIES[accCo(a)])}» والمشروع تبع «${L(...COMPANIES[coOf(p)])}»: السند هيتسجل في الخزينة على «جاري ${L(...COMPANIES[coOf(p)])}» (مش إيراد ولا مصروف للشركة دي)، وهيتعمل قيد يومي منفصل في «${L(...COMPANIES[coOf(p)])}» على المشروع ${p.id} قصاده «جاري ${L(...COMPANIES[accCo(a)])}» — وبيظهر في «الجاري بين الشركات».`, 'Cross-company: booked to the current accounts on both sides automatically.'); };
       f.addEventListener('change', icoN); icoN(); }
     ok.addEventListener('click', () => { PFEE = box.style.display === 'none' ? null : { on: box.querySelector('[name=bfOn]').checked, amt: +box.querySelector('[name=bfAmt]').value || 0, t: Date.now() }; }, true);
   } catch (e) {}
@@ -113,8 +113,10 @@ document.addEventListener('input', e => { if (e.target?.dataset?.inp === 'qfq') 
 }; }
 /* ---------- bank reconciliation ---------- */
 const BR = { rows: null, file: '', map: {} };
-const BR_F = { date: ['تاريخ الحركه', 'تاريخ القيد', 'تاريخ', 'التاريخ', 'value date', 'posting date', 'transaction date', 'date'], desc: ['البيان', 'الوصف', 'التفاصيل', 'الشرح', 'description', 'narrative', 'details', 'particulars'], ref: ['رقم الشيك', 'المرجع', 'مرجع', 'reference', 'ref', 'cheque', 'check'], debit: ['مدين', 'سحب', 'مسحوبات', 'خصم', 'منصرف', 'debit', 'withdrawal', 'withdrawals', 'dr'], credit: ['دائن', 'ايداع', 'إيداع', 'ايداعات', 'اضافه', 'وارد', 'credit', 'deposit', 'deposits', 'cr'], amount: ['المبلغ', 'القيمه', 'amount'], balance: ['الرصيد', 'balance'] };
-const bDate = v => { const d = pDate(v); if (d) return d; const t = Date.parse(String(v || '')); return isNaN(t) ? null : iso(new Date(t)); };
+const BR_F = { dc: ['مدين/دائن', 'مدين / دائن', 'دائن/مدين', 'نوع الحركه', 'dr/cr', 'cr/dr', 'debit/credit', 'd/c'], date: ['تاريخ الحركه', 'تاريخ القيد', 'تاريخ', 'التاريخ', 'value date', 'posting date', 'transaction date', 'date'], desc: ['البيان', 'وصف الحركه', 'الوصف', 'وصف', 'التفاصيل', 'الشرح', 'description', 'narrative', 'details', 'particulars'], ref: ['رقم الشيك', 'المرجع', 'مرجع', 'reference', 'ref', 'cheque', 'check'], debit: ['مدين', 'سحب', 'مسحوبات', 'خصم', 'منصرف', 'debit', 'withdrawal', 'withdrawals', 'dr'], credit: ['دائن', 'ايداع', 'إيداع', 'ايداعات', 'اضافه', 'وارد', 'credit', 'deposit', 'deposits', 'cr'], amount: ['المبلغ', 'القيمه', 'amount'], balance: ['الرصيد', 'balance'] };
+const BR_MON = [['ينا', 'jan'], ['فبر', 'feb'], ['مار', 'mar'], ['ابر', 'apr'], ['ماي', 'may'], ['يون', 'jun'], ['يول', 'jul'], ['اغس', 'aug'], ['سبت', 'sep'], ['اكت', 'oct'], ['نوف', 'nov'], ['ديس', 'dec']];
+const bMonDate = v => { const m = normA(AR_DIG(String(v || ''))).match(/^(\d{1,2})\s*([^\d\s]+)\s*(\d{4})/); if (!m) return null; const k = BR_MON.findIndex(([a, e]) => m[2].startsWith(a) || m[2].startsWith(e)); return k < 0 ? null : `${m[3]}-${pad(k + 1)}-${pad(m[1])}`; };
+const bDate = v => { const d = pDate(v) || bMonDate(v); if (d) return d; const t = Date.parse(String(v || '')); return isNaN(t) ? null : iso(new Date(t)); };
 ACT.brFile = async el => {
   const file = el.files?.[0]; if (!file) return;
   await loadXLSX(); let wb;
@@ -126,17 +128,26 @@ ACT.brFile = async el => {
   const H = aoa[hi].map(normA), map = {};
   for (const [k, sy] of Object.entries(BR_F)) { let bi = -1, bs = 0; H.forEach((h, i) => { if (Object.values(map).includes(i)) return; sy.forEach(s => { const n = normA(s); const sc = h === n ? 3 : n.length > 1 && h.includes(n) ? 2 : 0; if (sc > bs) { bs = sc; bi = i; } }); }); if (bi >= 0) map[k] = bi; }
   BR.head = aoa[hi]; BR.map = map; BR.file = file.name;
-  BR.raw = aoa.slice(hi + 1); brParse(); render();
+  const raw = [], need = aoa[hi].filter(c => String(c).trim()).length;
+  for (const r0 of aoa.slice(hi + 1)) {
+    const r = r0.slice(); while (r.length && String(r[r.length - 1]).trim() === '') r.pop();
+    const prev = raw[raw.length - 1];
+    if (prev && prev._short && !bDate(r[map.date])) { const j = prev.slice(0, -1).concat([String(prev[prev.length - 1]) + ' ' + String(r[0] || '')], r.slice(1)); j._short = j.filter(c => String(c).trim()).length < need - 1; raw[raw.length - 1] = j; continue; }
+    r._short = r.length > 0 && r.length < need - 1 && !!bDate(r[map.date]); raw.push(r);
+  }
+  BR.raw = raw; brParse(); render();
 };
 function brParse() {
   const m = BR.map, g = (r, k) => m[k] == null ? '' : r[m[k]];
   BR.rows = (BR.raw || []).map((r, i) => {
     const date = bDate(g(r, 'date')); if (!date) return null;
     let cr = pNum(g(r, 'credit')) || 0, dr = pNum(g(r, 'debit')) || 0;
-    if (!cr && !dr && m.amount != null) { const a = pNum(g(r, 'amount')) || 0; if (a > 0) cr = a; else dr = -a; }
+    if (!cr && !dr && m.amount != null) { const a = pNum(g(r, 'amount')) || 0, dc = normA(g(r, 'dc'));
+      if (dc && /^(دائن|cr|credit|c)(\s|$)/.test(dc)) cr = Math.abs(a); else if (dc && /^(مدين|dr|debit|d)(\s|$)/.test(dc)) dr = Math.abs(a); else if (a > 0) cr = a; else dr = -a; }
     cr = Math.abs(cr); dr = Math.abs(dr); if (!cr && !dr) return null;
     return { i, date, desc: String(g(r, 'desc') || ''), ref: String(g(r, 'ref') || ''), dir: cr ? 'in' : 'out', amount: cr || dr, bal: pNum(g(r, 'balance')) };
   }).filter(Boolean);
+  if (BR.rows.length > 1 && BR.rows[0].date > BR.rows[BR.rows.length - 1].date) BR.rows.reverse();   // كشف الأهلي: الأحدث فوق
 }
 ACT.brMap = el => { BR.map[el.dataset.k] = el.value === '' ? undefined : +el.value; brParse(); render(); };
 ['brAcc', 'brFrom', 'brTo', 'brTol'].forEach(k => ACT[k] = el => { Q[k] = el.value; render(); });
@@ -166,7 +177,7 @@ VIEWS.treasury.rec = function () {
       <label class="f" style="max-width:160px">${L('من', 'From')}<input type="date" value="${esc(from)}" data-chg="brFrom"></label><label class="f" style="max-width:160px">${L('إلى', 'To')}<input type="date" value="${esc(to)}" data-chg="brTo"></label>
       <label class="f" style="max-width:150px">${L('سماح التاريخ (أيام)', 'Date tolerance (days)')}<input type="number" min="0" value="${esc(tol)}" data-chg="brTol"></label>
       <label class="f" style="max-width:320px">${L('كشف البنك', 'Bank statement')}<input type="file" accept=".xlsx,.xls,.csv,.txt" data-file="br"></label>${BR.file ? `<span class="pill">${esc(BR.file)} · ${N((BR.rows || []).length)} ${L('حركة', 'lines')}</span> <button class="btn sm ghost" data-act="brClear">${L('ملف تاني', 'Another file')}</button>` : ''}</div>
-    ${BR.head ? `<details><summary>${L('الأعمدة اللي اتقرت من الملف (غيّرها لو غلط)', 'Columns detected (change if wrong)')}</summary><div class="fg">${Object.keys(BR_F).map(k => `<label class="f">${{ date: L('التاريخ', 'Date'), desc: L('البيان', 'Description'), ref: L('المرجع / رقم الشيك', 'Reference'), debit: L('مدين (سحب)', 'Debit'), credit: L('دائن (إيداع)', 'Credit'), amount: L('مبلغ بإشارة (لو مفيش مدين/دائن)', 'Signed amount'), balance: L('الرصيد', 'Balance') }[k]}<select data-chg="brMap" data-k="${k}"><option value="">—</option>${BR.head.map((h, i) => `<option value="${i}" ${BR.map[k] === i ? 'selected' : ''}>${esc(h || L('عمود', 'col') + ' ' + (i + 1))}</option>`).join('')}</select></label>`).join('')}</div></details>` : ''}</div>`;
+    ${BR.head ? `<details><summary>${L('الأعمدة اللي اتقرت من الملف (غيّرها لو غلط)', 'Columns detected (change if wrong)')}</summary><div class="fg">${Object.keys(BR_F).map(k => `<label class="f">${{ dc: L('عمود مدين/دائن (لو المبلغ في عمود واحد)', 'Dr/Cr column'), date: L('التاريخ', 'Date'), desc: L('البيان', 'Description'), ref: L('المرجع / رقم الشيك', 'Reference'), debit: L('مدين (سحب)', 'Debit'), credit: L('دائن (إيداع)', 'Credit'), amount: L('مبلغ بإشارة (لو مفيش مدين/دائن)', 'Signed amount'), balance: L('الرصيد', 'Balance') }[k]}<select data-chg="brMap" data-k="${k}"><option value="">—</option>${BR.head.map((h, i) => `<option value="${i}" ${BR.map[k] === i ? 'selected' : ''}>${esc(h || L('عمود', 'col') + ' ' + (i + 1))}</option>`).join('')}</select></label>`).join('')}</div></details>` : ''}</div>`;
   if (!acc) return top + empty(L('ضيف حساب البنك الأول من «الخزائن والبنوك»', 'Add the bank account first'));
   const a = get('accounts', acc), all = list('txns').filter(t => t.acc === acc && t.st !== 'cancelled' && t.st !== 'rejected');
   const bal = d => (+a.opening || 0) + sum(all.filter(t => t.date <= d), t => (t.dir === 'in' ? 1 : -1) * t.amount);

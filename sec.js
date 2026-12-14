@@ -17,9 +17,32 @@ ACT.coAdd = el => {
 };
 function coCard() {
   if (!((ACCESS.base || CAN).owner)) return '';
-  return `<div class="card"><h2>${L('الشركات', 'Companies')}</h2>${table([{ h: L('الشركة', 'Company') }, { h: L('مشروعات', 'Projects'), n: 1 }, { h: L('خزائن وبنوك', 'Cash & banks'), n: 1 }, { h: '' }],
-    Object.entries(COMPANIES).map(([k, v]) => `<tr>${td(`<b>${esc(L(...v))}</b>`)}${td(N(Object.values(S.projects || {}).filter(p => coOf(p) === k).length), 1)}${td(N(Object.values(S.accounts || {}).filter(a => accCo(a) === k).length), 1)}${td(CO_BASE.has(k) ? '' : `<button class="btn sm ghost" data-act="coAdd" data-k="${esc(k)}">${L('تعديل', 'Edit')}</button>`)}</tr>`), '', 'stack')}
-    <div class="bar"><span class="grow"></span><button class="btn" data-act="coAdd">${L('+ شركة جديدة', '+ New company')}</button></div></div>`;
+  return `<div class="card"><h2>${L('الشركات', 'Companies')}</h2>${table([{ h: L('الشركة', 'Company') }, { h: L('مشروعات', 'Projects'), n: 1 }, { h: L('خزائن وبنوك', 'Cash & banks'), n: 1 }, { h: L('موظفين', 'Staff'), n: 1 }, { h: '' }],
+    Object.entries(COMPANIES).map(([k, v]) => { const off = coLocked().includes(k); return `<tr class="${off ? 'bad' : ''}">${td(`<b>${esc(L(...v))}</b>${off ? ` <span class="pill bad">🔒 ${L('مقفولة', 'Closed')}</span>` : ''}${k === hrCoDef() ? ` <span class="pill mut">${L('الموظفين الافتراضي', 'Default HR')}</span>` : ''}`)}${td(N(Object.values(S.projects || {}).filter(p => coOf(p) === k).length), 1)}${td(N(Object.values(S.accounts || {}).filter(a => accCo(a) === k).length), 1)}${td(N(Object.values(S.employees || {}).filter(e => e.active !== false && empCo(e) === k).length), 1)}${td(`<button class="btn sm ${off ? 'pri' : ''}" data-act="coLock" data-k="${esc(k)}">${off ? L('🔓 افتح الشركة', '🔓 Open') : L('🔒 اقفل الشركة', '🔒 Close')}</button>${CO_BASE.has(k) ? '' : ` <button class="btn sm ghost" data-act="coAdd" data-k="${esc(k)}">${L('تعديل', 'Edit')}</button>`}`)}</tr>`; }), '', 'stack')}
+    <p class="note">${L('«اقفل الشركة» بيقفلها عن كل المستخدمين مرة واحدة (ما عداك): مش هيشوفوا أي بيانات منها ولا يسجلوا فيها، واللي شغال عليها بس بيظهرله «النظام غير متاح». صلاحياتهم بتفضل زي ما هي، ولما تفتحها كله يرجع.', 'Closing a company hides it from every user except you, at once.')}</p>
+    <div class="bar"><label class="f" style="max-width:300px">${L('الموظفين اللي مش متحدد شركتهم تبع', 'Employees with no company belong to')}<select data-chg="hrCoSet">${opt(Object.keys(COMPANIES).map(k => [k, L(...COMPANIES[k])]), hrCoDef())}</select></label><span class="grow"></span><button class="btn" data-act="coAdd">${L('+ شركة جديدة', '+ New company')}</button></div></div>${coIcoCard()}`;
+}
+ACT.coLock = async el => {
+  if (!((ACCESS.base || CAN).owner)) return toast(L('للمالك بس', 'Owner only'));
+  const k = el.dataset.k, ls = coLocked(), off = ls.includes(k), nm = L(...COMPANIES[k]);
+  if (!(await askYesNo(off ? L(`فتح «${nm}» لكل المستخدمين؟ كل واحد هيرجع يشتغل بصلاحياته.`, `Open ${nm}?`) : L(`<b>قفل «${nm}» عن كل المستخدمين؟</b><br>محدش غيرك هيشوف أي بيانات منها أو يسجل فيها لحد ما تفتحها. ده بيتطبق على السيرفر كمان.`, `Close ${nm} for everyone?`)))) return;
+  const list_ = off ? ls.filter(x => x !== k) : [...ls, k];
+  if (await save('settings', 'colock', { list: list_, at: new Date().toISOString(), by: ME.id || '' }, off ? 'company-open' : 'company-close')) { toast(off ? L('اتفتحت ✓', 'Opened ✓') : L('اتقفلت ✓', 'Closed ✓')); render(); }
+};
+ACT.hrCoSet = async el => { if (!((ACCESS.base || CAN).owner)) return; if (await save('settings', 'hrco', { def: el.value }, 'hr-company')) { toast(L('اتحفظ ✓', 'Saved ✓')); render(); } };
+// what each company owes the other: money one company's box received / paid for another company's project, minus clearing transfers
+function coIcoCard() {
+  const pr = {}, add = (a, b, v) => { if (a === b || !v) return; const [x, y] = [a, b].sort(), k = x + '|' + y; pr[k] = (pr[k] || 0) + (a === x ? v : -v); };   // + = x owes y
+  Object.entries(S.txns || {}).map(([id, d]) => ({ id, ...d })).filter(t => posted(t)).forEach(t => {
+    const v = egp(t);
+    if (t.cat === 'ico') { if (t.dir !== 'out') return; const p = S.txns?.[t.pair]; const A = accCo(S.accounts?.[t.acc]), B = p ? accCo(S.accounts?.[p.acc]) : null; if (B) add(B, A, v); return; }   // A sent to B: B owes A
+    const ic = typeof icoOf === 'function' ? icoOf(t) : null; if (!ic) return;
+    if (t.dir === 'in') add(ic.ac, ic.pc, v); else add(ic.pc, ic.ac, v);
+  });
+  const rows = Object.entries(pr).filter(([, v]) => Math.abs(v) > 0.5);
+  return `<div class="card"><h2>${L('الجاري بين الشركات', 'Inter-company balances')}</h2><p class="sub">${L('أي تحصيل لمشروع شركة دخل خزينة شركة تانية، أو مصروف لمشروعها اتدفع من خزينة شركة تانية، بيتسجل على «جاري» الشركة التانية بقيد منفصل في الشركتين — ومش بيبان إيراد أو مصروف في الشركة اللي استلمت أو دفعت. التسويات بين الشركتين بتقفل الرصيد ده.', 'Money one company handled for another is booked to the current account between them.')}</p>
+    ${rows.length ? table([{ h: L('الشركة', 'Company') }, { h: L('مستحق عليها لـ', 'Owes') }, { h: L('المبلغ', 'Amount'), n: 1 }], rows.map(([k, v]) => { const [x, y] = k.split('|'), [a, b] = v > 0 ? [x, y] : [y, x]; return `<tr>${td(`<b>${esc(L(...(COMPANIES[a] || [a, a])))}</b>`)}${td(esc(L(...(COMPANIES[b] || [b, b]))))}${td(M(Math.abs(v)), 1)}</tr>`; }), '', 'stack') : `<p class="note">${L('مفيش أرصدة بين الشركات ✓', 'No balances ✓')}</p>`}
+    <div class="bar"><span class="grow"></span><button class="btn sm" data-act="icoTx">${L('تسوية بين شركتين', 'Inter-company clearing')}</button></div></div>`;
 }
 { const base = VIEWS.users.render; VIEWS.users.render = function () { return base.apply(this, arguments) + coCard() + secCard(); }; }
 /* ---------- per-project access: a user limited to some projects sees only their records ---------- */
@@ -42,7 +65,7 @@ async function secLog(type, info) {
 function secCard() {
   if (!((ACCESS.base || CAN).owner)) return '';
   const L0 = list('seclog').sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 60);
-  const T = { denied: L('فتح شاشة مش من صلاحيته', 'Opened a screen without permission'), unknown: L('حساب مش متضاف حاول يدخل', 'Unknown account tried to enter'), suspended: L('مستخدم موقوف حاول يدخل', 'Suspended user tried to enter'), newuser: L('مستخدم جديد فعّل حسابه — حدد صلاحياته من «+ مستخدم»', 'New user activated — set his access'), locked: L('دخول والنظام مقفول', 'Entry while locked') };
+  const T = { denied: L('فتح شاشة مش من صلاحيته', 'Opened a screen without permission'), unknown: L('حساب مش متضاف حاول يدخل', 'Unknown account tried to enter'), suspended: L('مستخدم موقوف حاول يدخل', 'Suspended user tried to enter'), newuser: L('مستخدم جديد فعّل حسابه — حدد صلاحياته من «+ مستخدم»', 'New user activated — set his access'), locked: L('دخول والنظام مقفول', 'Entry while locked'), mfareset: L('اتصفّر التحقق بخطوتين للمستخدم ده', '2-step verification reset') };
   return `<div class="card"><h2>${L('سجل الأمان', 'Security log')} ${L0.filter(x => !x.seen).length ? `<span class="pill bad">${N(L0.filter(x => !x.seen).length)} ${L('جديد', 'new')}</span>` : ''}</h2>
     ${L0.length ? table([{ h: L('الوقت', 'Time') }, { h: L('المستخدم', 'User') }, { h: L('الحدث', 'Event') }, { h: L('الشاشة', 'Screen') }], L0.map(x => `<tr>${td(`<span class="num">${esc(String(x.at).replace('T', ' ').slice(0, 16))}</span>`)}${td(esc(x.name || uname(x.uid) || x.uid || '—'))}${td(`<span class="pill ${x.type === 'denied' || x.type === 'newuser' ? 'warn' : 'bad'}">${T[x.type] || esc(x.type)}</span>`)}${td(esc(x.h || ''))}</tr>`), '', 'stack') + `<div class="bar"><span class="grow"></span><button class="btn sm" data-act="secSeen">${L('تم الاطلاع', 'Mark as seen')}</button></div>` : empty(L('مفيش محاولات دخول مرفوضة ✓', 'No denied attempts ✓'))}
     <p class="note">${L('بيتسجل هنا: أي حد يفتح لينك شاشة مش من صلاحيته، أو حساب مش متضاف في المستخدمين يحاول يدخل، أو مستخدم موقوف. وبيظهرلك تنبيه في الجرس فوق.', 'Denied screens, unknown or suspended accounts are logged here and shown on the bell.')}</p></div>`;

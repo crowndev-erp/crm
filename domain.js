@@ -89,6 +89,39 @@
       .querySelector('[data-out]').onclick = () => sb.auth.signOut();
   }
 
+  /* ---------- التحقق بخطوتين (كود من تطبيق على الموبايل بيتغير كل 30 ثانية) ---------- */
+  const codeIn = `<input name="c" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="الكود (6 أرقام)" dir="ltr" style="text-align:center;font-size:22px;letter-spacing:6px">`;
+  const out = b => { const x = b.querySelector('[data-out]'); if (x) x.onclick = () => sb.auth.signOut(); };
+  function mfaCode(factorId) {
+    const b = lock(`<form><span class="t">كود التحقق</span><span class="s">افتح تطبيق التحقق على موبايلك (Google Authenticator / Microsoft Authenticator) واكتب الكود اللي ظاهر قدام «Crown ERP».</span>
+      ${codeIn}<span class="msg"></span><button>تأكيد</button><button type="button" class="lnk" data-out>خروج</button></form>`);
+    const f = b.querySelector('form'), msg = f.querySelector('.msg'); out(b);
+    f.c.oninput = () => { f.c.value = f.c.value.replace(/\D/g, ''); if (f.c.value.length === 6) f.requestSubmit(); };
+    f.onsubmit = async e => { e.preventDefault(); if (f.c.value.length !== 6) return;
+      msg.className = 'msg'; msg.textContent = 'جاري التأكيد…';
+      const { error } = await sb.auth.mfa.challengeAndVerify({ factorId, code: f.c.value });
+      if (error) { msg.className = 'msg bad'; msg.textContent = /invalid|expired/i.test(error.message || '') ? 'الكود غلط أو خلص وقته — اكتب الكود الجديد' : ar(error); f.c.value = ''; return; }
+      enter(); };
+  }
+  async function mfaEnroll() {
+    const { data: fs } = await sb.auth.mfa.listFactors();
+    for (const x of (fs?.all || []).filter(x => x.status !== 'verified')) await sb.auth.mfa.unenroll({ factorId: x.id });
+    const { data, error } = await sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Crown ERP ' + new Date().toISOString().slice(0, 16), issuer: 'Crown ERP' });
+    if (error) return lock(`<div class="bx"><span class="t">تعذّر تفعيل التحقق بخطوتين</span><span class="s bad">${E(ar(error))}</span><button data-out>خروج</button></div>`), out(box);
+    let qr = String(data.totp.qr_code || ''); const i = qr.indexOf('<svg'); if (i >= 0) qr = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(qr.slice(i));
+    const b = lock(`<form><span class="t">فعّل التحقق بخطوتين</span>
+      <span class="s">مرة واحدة بس: 1) نزّل على موبايلك <b>Google Authenticator</b> أو <b>Microsoft Authenticator</b>. 2) من التطبيق دوس <b>+</b> وصوّر الكود ده. 3) اكتب الـ 6 أرقام اللي هتظهر.</span>
+      <img src="${E(qr)}" alt="QR" style="width:190px;height:190px;margin:auto;background:#fff">
+      <span class="s" style="text-align:center">مش عارف تصوّر؟ اكتب الكود ده في التطبيق يدوي:<br><b dir="ltr" style="font-family:monospace;user-select:all">${E(data.totp.secret)}</b></span>
+      ${codeIn}<span class="msg"></span><button>تفعيل</button><button type="button" class="lnk" data-out>خروج</button></form>`);
+    const f = b.querySelector('form'), msg = f.querySelector('.msg'); out(b);
+    f.c.oninput = () => { f.c.value = f.c.value.replace(/\D/g, ''); };
+    f.onsubmit = async e => { e.preventDefault(); if (f.c.value.length !== 6) { msg.className = 'msg bad'; msg.textContent = 'اكتب الـ 6 أرقام'; return; }
+      const { error } = await sb.auth.mfa.challengeAndVerify({ factorId: data.id, code: f.c.value });
+      if (error) { msg.className = 'msg bad'; msg.textContent = 'الكود غلط — اتأكد إن ساعة الموبايل مظبوطة واكتب الكود الجديد'; f.c.value = ''; return; }
+      enter(); };
+  }
+
   let entered = false, recovering = /type=recovery/.test(location.hash);
   async function enter() {
     if (entered) return;
@@ -96,6 +129,15 @@
     const { data: ok, error } = await sb.rpc('link_me');
     if (error) return loginForm({ t: ar(error) });
     if (!ok) return blocked(user.email);
+    // التحقق بخطوتين إجباري: من غيره السيرفر مش بيبعت أي بيانات
+    if (sb.auth.mfa) {
+      const { data: aal } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (aal?.currentLevel !== 'aal2') {
+        const { data: fs } = await sb.auth.mfa.listFactors();
+        const t = (fs?.totp || []).find(f => f.status === 'verified');
+        return t ? mfaCode(t.id) : mfaEnroll();
+      }
+    }
     const { data: ps } = await sb.from('app_users').select('email,user_id,name,role,active');
     people = ps || []; const mine = people.find(p => p.user_id === user.id) || {};
     Object.assign(me, { id: user.id, email: user.email, name: mine.name || user.email, role: mine.role || 'member' });
@@ -209,6 +251,7 @@
   window.DOMAIN_USERS = {
     me: () => ({ ...me }), list: () => people.slice(), refresh: refreshPeople,
     async add(email, name) { email = String(email || '').trim().toLowerCase(); const { error } = await sb.from('app_users').upsert({ email, name: name || '', active: true }, { onConflict: 'email' }); if (error) throw error; return refreshPeople(); },
+    async resetMfa(email) { const { data, error } = await sb.rpc('reset_mfa', { e: email }); if (error) throw error; return data; },
     async setActive(email, active) { const { error } = await sb.from('app_users').update({ active }).eq('email', email); if (error) throw error; return refreshPeople(); },
     async setRole(email, role) { const { error } = await sb.from('app_users').update({ role }).eq('email', email); if (error) throw error; return refreshPeople(); }
   };
