@@ -182,9 +182,9 @@ VIEWS.partners = {
   }
 };
 ACT.ppid = el => { Q.ppid = el.value; render(); };
-ACT.editPartner = () => modal(L('شريك جديد', 'New partner'), `<div class="fg">${fld('name', L('الاسم', 'Name'), '', 'text', 'req')}${fld('code', L('كود قصير (إنجليزي)', 'Short id (latin)'), '')}</div>`,
+ACT.editPartner = () => modal(L('شريك جديد', 'New partner'), `<div class="fg">${fld('name', L('الاسم', 'Name'), '', 'text', 'req')}${fld('code', L('كود قصير (إنجليزي)', 'Short id (latin)'), '')}${fld('kind', L('النوع', 'Kind'), opt([['person', L('فرد', 'Individual')], ['company', L('شركة', 'Company')], ['landowner', L('مالك أرض', 'Landowner')]], 'person'), 'select')}</div>`,
   `<button class="btn pri" data-ok>${L('حفظ', 'Save')}</button>`, f => f.querySelector('[data-ok]').onclick = async () => {
-    const o = readForm(f); if (!o.name) return; if (await save('partners', (o.code || uid('p')).replace(/[^\w.\-]/g, '-'), { name: o.name })) dlg().close();
+    const o = readForm(f); if (!o.name) return; if (await save('partners', (o.code || uid('p')).replace(/[^\w.\-]/g, '-'), { name: o.name, kind: o.kind || 'person' })) dlg().close();
   });
 ACT.interco = () => modal(L('تسوية / قرض بين المشروعات', 'Inter-project loan'), `<p class="sub">${L('تُسجَّل كقرض بيني: خروج من مشروع ودخول لآخر، ولا تؤثر على إيرادات أي منهما.', 'Recorded as an internal loan: out of one project, into another, without touching either income statement.')}</p><div class="fg">
   ${fld('from', L('من مشروع', 'From project'), projOpts(), 'select')}${fld('to', L('إلى مشروع', 'To project'), projOpts(), 'select')}${fld('amount', L('المبلغ', 'Amount'), '', 'number')}

@@ -38,7 +38,8 @@
   { const IDLE = window.CROWN_IDLE_MS || 10 * 60 * 1000, K = 'crown-last-use';
     const now = () => Date.now(), get = () => { try { return +localStorage.getItem(K) || now(); } catch (e) { return now(); } };
     let mark = 0, warned = false;
-    const touch = () => { const t = now(); if (t - mark < 5000) return; mark = t; warned = false; try { localStorage.setItem(K, String(t)); } catch (e) {} };
+    // a move or click after a long break (laptop asleep, tab left open) must lock first — not count as «still using it»
+    const touch = () => { const t = now(); if (window.DOMAIN_IN && t - get() >= IDLE) { check(); return; } if (t - mark < 5000) return; mark = t; warned = false; try { localStorage.setItem(K, String(t)); } catch (e) {} };
     ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'scroll'].forEach(ev => addEventListener(ev, touch, { passive: true, capture: true }));
     const check = () => {
       if (!window.DOMAIN_IN) { touch(); return; }   // still on the sign-in screen
@@ -55,6 +56,7 @@
     else touch();
     setInterval(check, 15000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+    addEventListener('focus', check); addEventListener('pageshow', check);
   }
 })();
 /* backup files kept in the system open through a short-lived signed link */

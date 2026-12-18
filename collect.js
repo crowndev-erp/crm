@@ -41,7 +41,7 @@ VIEWS.collect = {
       (f === 'late' ? r.od > 0 : f === 'l30' ? r.days > 30 : f === 'l90' ? r.days > 90 : f === 'soon' ? r.up30 > 0 : f === 'chq' ? r.chq > 0 : f === 'pen' ? r.pen + r.penOpen > 0 : r.rest > 0))
       .sort((a, b) => b.days - a.days || b.od - a.od || (a.next?.d || '9').localeCompare(b.next?.d || '9'));
     const agents = [...new Set(list('customers').map(c => c.agent).filter(Boolean))].sort();
-    const paidM = sum(list('contracts').flatMap(c => (c.inst || []).filter(i => i.s === 'paid' && (i.pd || '').startsWith(TODAY.slice(0, 7)))), i => i.a);
+    const paidM = sum(list('contracts').flatMap(c => (c.inst || []).filter(i => i.s === 'paid' && i.k !== 'comp' && (i.pd || '').startsWith(TODAY.slice(0, 7)))), i => i.a);
     const dueM = sum(list('contracts').filter(c => c.status !== 'cancelled').flatMap(c => (c.inst || []).filter(i => (i.d || '').startsWith(TODAY.slice(0, 7)))), i => i.a);
     const F = [['late', 'عليهم متأخرات', 'Overdue'], ['l30', 'متأخر أكتر من 30 يوم', 'Late > 30 days'], ['l90', 'متأخر أكتر من 90 يوم', 'Late > 90 days'], ['soon', 'أقساط خلال 30 يوم', 'Due in 30 days'], ['chq', 'شيكات تحت التحصيل', 'Cheques pending'], ['pen', 'عليهم غرامات', 'With penalties'], ['all', 'كل العملاء بمتبقي', 'All with balance']];
     const bar = `<div class="bar"><select data-chg="coF" style="max-width:220px">${F.map(([k, a, e]) => `<option value="${k}" ${k === f ? 'selected' : ''}>${L(a, e)}</option>`).join('')}</select>

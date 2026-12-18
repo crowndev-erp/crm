@@ -152,7 +152,7 @@ async function save0(c, id, data, action) {
     if (e?.code === 'invalid_argument') { CAN.write = false; toast(L('تم رفض الحفظ: صلاحيتك لا تسمح بالتعديل', 'Save refused: your access does not allow changes')); }
     else if (e?.code === 'rls_denied') { const m = String(e.message || '').match(/(?:backdate|locked|overdraft):\s*([^\n]+)/); toast(m ? L('السيرفر رفض: ', 'Server refused: ') + m[1] : L('السيرفر رفض الحفظ: ده خارج صلاحياتك (خزنة أو مشروع مش متخصص لك، أو شهر مقفول)', 'The server refused: outside your access')); }
     else if (e?.code === 'quota_exceeded') toast(L('امتلأت مساحة قاعدة البيانات', 'The database is full'));
-    else toast(L('لم يتم الحفظ، حاول مرة أخرى', 'Not saved, please try again'));
+    else toast(L('لم يتم الحفظ، حاول مرة أخرى', 'Not saved, please try again') + (e?.message ? ' — ' + String(e.message).slice(0, 140) : ''), 'bad');
     SAVE.n = Math.max(0, SAVE.n - 1); SAVE.err = true; paintSave();
     return false;
   }
@@ -210,7 +210,7 @@ async function setStatus(c, id, st) {
 const TOAST_BAD = /(مطلوب|تعذر|غلط|خطأ|مينفعش|ما ينفعش|لا يمكن|لا يوجد|مفيش|مش من صلاحيتك|صلاحيتك|اختار|اكتب|راجع|أكبر من|غير صحيح|غير منطقي|موقوف|ممنوع|مقفول|required|could not|invalid|not allowed|cannot|error|failed)/i;
 const TOAST_OK = /(✓|اتحفظ|تم |تمت|اتبعت|اتضاف|اتنزل|اتمسح|اتلغى|اترفض|اتعتمد|saved|added|done|sent|downloaded)/i;
 function toast(m, kind) {
-  kind = kind || (TOAST_OK.test(m) ? 'ok' : TOAST_BAD.test(m) ? 'bad' : 'info');
+  kind = kind || (/لم يتم|لم تتم|ماتبعتش|ما اتبعتش|ما اتحفظش|تعذّر|تعذر|not saved|failed/i.test(m) ? 'bad' : TOAST_OK.test(m) ? 'ok' : TOAST_BAD.test(m) ? 'bad' : 'info');
   if (kind === 'bad' && window.BUSYBTN) BUSYBTN.release();
   document.querySelectorAll('.toast').forEach(x => { try { x.hidePopover?.(); } catch (e) {} x.remove(); });
   const t = document.createElement('div'); t.className = 'toast ' + kind; t.setAttribute('role', kind === 'bad' ? 'alert' : 'status'); t.textContent = m;
@@ -315,18 +315,19 @@ function instStatus(i) {
 }
 const INST_ST = { paid: ['تم التحصيل', 'Collected', 'ok'], cheque: ['شيك تحت التحصيل', 'Cheque pending', 'warn'], overdue: ['متأخر', 'Overdue', 'bad'], due: ['لم يُحصّل', 'Not due yet', 'mut'] };
 function contractStats(c) {
-  const ins = (c.inst || []).filter(i => i.k !== 'maintenance' && i.k !== 'penalty');
+  const comp = sum((c.inst || []).filter(i => i.k === 'comp'), i => +i.a || 0);   // compensation credited to the customer: settles, but isn't money collected
+  const ins = (c.inst || []).filter(i => i.k !== 'maintenance' && i.k !== 'penalty' && i.k !== 'comp');
   const paid = sum(ins.filter(i => i.s === 'paid'), i => i.a);
   const dueNow = sum(ins.filter(i => i.d <= TODAY), i => i.a);
   const overdue = sum(ins.filter(i => instStatus(i) === 'overdue'), i => i.a);
-  const total = +c.price || sum(ins, i => i.a);
+  const total = +c.price || sum(ins, i => i.a) + comp;
   const cm = total * (+c.cm || 0) / 100;
   const cmEarned = paid * (+c.cm || 0) / 100;
   const cmPaid = sum(PTX().filter(t => t.contract === c.id && t.cat === 'commission'), t => (t.dir === 'out' ? 1 : -1) * t.amount);
   const maint = (c.inst || []).filter(i => i.k === 'maintenance' || i.k === 'penalty');
   const maintOk = maint.every(i => i.s === 'paid');
   const canDeliver = c.status !== 'cancelled' && overdue === 0 && sum(ins.filter(i => i.d <= TODAY && i.s !== 'paid'), i => i.a) === 0 && maintOk;
-  return { paid, dueNow, overdue, total, rest: total - paid, cm, cmEarned, cmPaid, canDeliver, rate: dueNow ? paid / dueNow * 100 : 100 };
+  return { paid, comp, dueNow, overdue, total, rest: total - paid - comp, cm, cmEarned, cmPaid, canDeliver, rate: dueNow ? paid / dueNow * 100 : 100 };
 }
 function vendorStats(v) {
   const cs = list('certs').filter(c => c.vendor === v.id && c.st === 'approved');

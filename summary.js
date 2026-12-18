@@ -16,7 +16,7 @@ function instAll(f) {
   const out = [];
   list('contracts').filter(c => c.status !== 'cancelled' && (!f.pid || c.pid === f.pid) && secOk(c.pid, f)).forEach(c => {
     const cu = get('customers', c.cust), u = get('units', c.unit);
-    (c.inst || []).forEach((i, n) => { const st = instStatus(i); out.push({ c, i, n, st, d: i.d, a: +i.a || 0, pid: c.pid, unit: u?.code || '', cust: cu?.name || c.custName || '—', paidD: i.pd || '' }); });
+    (c.inst || []).forEach((i, n) => { if (i.k === 'comp') return; const st = instStatus(i); out.push({ c, i, n, st, d: i.d, a: +i.a || 0, pid: c.pid, unit: u?.code || '', cust: cu?.name || c.custName || '—', paidD: i.pd || '' }); });
   });
   return out;
 }

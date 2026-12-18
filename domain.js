@@ -37,6 +37,9 @@
   const back = location.origin + location.pathname;
   const ar = e => { const m = String(e?.message || e || ''); return /Invalid login/i.test(m) ? 'الإيميل أو كلمة السر غلط' : /Email not confirmed/i.test(m) ? 'لسه ما أكدتش الإيميل — افتح رسالة التأكيد اللي وصلتك' : /rate limit|too many/i.test(m) ? 'محاولات كتير — استنى شوية وجرّب تاني' : /least 8|weak|short/i.test(m) ? 'كلمة السر ضعيفة — 8 حروف على الأقل وفيها أرقام وحروف' : /already registered/i.test(m) ? 'الإيميل ده ليه حساب بالفعل — ادخل بيه أو استخدم «نسيت كلمة السر»' : /fetch|network/i.test(m) ? 'مفيش اتصال بالإنترنت' : m; };
 
+  // تنبيهات الأمان من صفحة الدخول (الإيميل بيوصل للمالك؛ الـ function بتتجاهل الإيميلات المش مسجّلة وبتحدد عدد الرسائل)
+  const pubAlert = (type, email) => { try { fetch(String(CFG.url || '').replace(/\/$/, '') + '/functions/v1/security-alert', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type, email: email || '', ua: navigator.userAgent }) }).catch(() => {}); } catch (e) {} };
+  const bump = k => { let n = 0; try { n = +(sessionStorage.getItem(k) || 0) + 1; sessionStorage.setItem(k, String(n)); } catch (e) {} return n; };
   let ready, readyOk; ready = new Promise(r => { readyOk = r; });
   const me = { id: '', email: '', name: '', role: '' };
   let people = [];                                  // public.app_users (for names and the users screen)
@@ -50,7 +53,7 @@
     const f = b.querySelector('form'), msg = f.querySelector('.msg');
     f.onsubmit = async e => { e.preventDefault(); msg.className = 'msg'; msg.textContent = 'جاري الدخول…';
       const { error } = await sb.auth.signInWithPassword({ email: f.e.value.trim().toLowerCase(), password: f.p.value });
-      if (error) { msg.className = 'msg bad'; msg.textContent = ar(error); f.p.value = ''; } };
+      if (error) { msg.className = 'msg bad'; msg.textContent = ar(error); f.p.value = ''; const em = f.e.value.trim().toLowerCase(); if (/Invalid login/i.test(error.message || '') && bump('crown-bad|' + em) % 3 === 0) pubAlert('badpass', em); } };
     f.querySelector('[data-fg]').onclick = () => forgotForm(f.e.value);
     f.querySelector('[data-su]').onclick = () => signupForm(f.e.value);
   }
@@ -85,6 +88,7 @@
       enter(); };
   }
   function blocked(email) {
+    pubAlert('blocked', email);
     lock(`<div class="bx"><span class="t">حسابك لسه مش متفعّل</span><span class="s">الإيميل <b dir="ltr">${E(email)}</b> مش في قايمة المستخدمين المسموح لهم، أو اتوقف. كلّم مسئول النظام يضيفك من «المستخدمون والصلاحيات».</span><button data-out>خروج</button></div>`)
       .querySelector('[data-out]').onclick = () => sb.auth.signOut();
   }
@@ -100,14 +104,14 @@
     f.onsubmit = async e => { e.preventDefault(); if (f.c.value.length !== 6) return;
       msg.className = 'msg'; msg.textContent = 'جاري التأكيد…';
       const { error } = await sb.auth.mfa.challengeAndVerify({ factorId, code: f.c.value });
-      if (error) { msg.className = 'msg bad'; msg.textContent = /invalid|expired/i.test(error.message || '') ? 'الكود غلط أو خلص وقته — اكتب الكود الجديد' : ar(error); f.c.value = ''; return; }
+      if (error) { msg.className = 'msg bad'; msg.textContent = /invalid|expired/i.test(error.message || '') ? 'الكود غلط أو خلص وقته — اكتب الكود الجديد' : ar(error); f.c.value = ''; if (bump('crown-badc') % 3 === 0) sb.auth.getUser().then(r => pubAlert('badcode', r?.data?.user?.email || '')); return; }
       enter(); };
   }
   async function mfaEnroll() {
     const { data: fs } = await sb.auth.mfa.listFactors();
-    for (const x of (fs?.all || []).filter(x => x.status !== 'verified')) await sb.auth.mfa.unenroll({ factorId: x.id });
-    const { data, error } = await sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Crown ERP ' + new Date().toISOString().slice(0, 16), issuer: 'Crown ERP' });
-    if (error) return lock(`<div class="bx"><span class="t">تعذّر تفعيل التحقق بخطوتين</span><span class="s bad">${E(ar(error))}</span><button data-out>خروج</button></div>`), out(box);
+    for (const x of (fs?.all || []).filter(x => x.status !== 'verified')) { try { await sb.auth.mfa.unenroll({ factorId: x.id }); } catch (e) {} }
+    const { data, error } = await sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Crown ERP ' + new Date().toISOString().slice(0, 10) + ' ' + Math.random().toString(36).slice(2, 8), issuer: 'Crown ERP' });
+    if (error) { lock(`<div class="bx"><span class="t">تعذّر تفعيل التحقق بخطوتين</span><span class="s bad">${E(ar(error))}</span><button data-re>حاول تاني</button><button type="button" class="lnk" data-out>خروج</button></div>`); out(box); box.querySelector('[data-re]').onclick = () => location.reload(); return; }
     let qr = String(data.totp.qr_code || ''); const i = qr.indexOf('<svg'); if (i >= 0) qr = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(qr.slice(i));
     const b = lock(`<form><span class="t">فعّل التحقق بخطوتين</span>
       <span class="s">مرة واحدة بس: 1) نزّل على موبايلك <b>Google Authenticator</b> أو <b>Microsoft Authenticator</b>. 2) من التطبيق دوس <b>+</b> وصوّر الكود ده. 3) اكتب الـ 6 أرقام اللي هتظهر.</span>
@@ -119,12 +123,19 @@
     f.onsubmit = async e => { e.preventDefault(); if (f.c.value.length !== 6) { msg.className = 'msg bad'; msg.textContent = 'اكتب الـ 6 أرقام'; return; }
       const { error } = await sb.auth.mfa.challengeAndVerify({ factorId: data.id, code: f.c.value });
       if (error) { msg.className = 'msg bad'; msg.textContent = 'الكود غلط — اتأكد إن ساعة الموبايل مظبوطة واكتب الكود الجديد'; f.c.value = ''; return; }
+      // تنبيه للمالك: موبايل جديد اتربط بالحساب ده (لو مش صاحب الحساب اللي عمله، المالك يصفّره على طول)
+      try { const u = (await sb.auth.getUser())?.data?.user; if (u) sb.from('records').insert({ col: 'seclog', id: 'mf' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), data: { type: 'mfaenroll', uid: u.id, name: u.email, ua: navigator.userAgent.slice(0, 200), h: 'login', at: new Date().toISOString() } }).then(() => {}, () => {}); } catch (e) {}
       enter(); };
   }
 
   let entered = false, recovering = /type=recovery/.test(location.hash);
+  let entering = false;
   async function enter() {
-    if (entered) return;
+    if (entered || entering) return;      // SIGNED_IN and INITIAL_SESSION can both fire: run once
+    entering = true;
+    try { return await enter0(); } finally { entering = false; }
+  }
+  async function enter0() {
     const { data: { user } } = await sb.auth.getUser(); if (!user) return loginForm();
     const { data: ok, error } = await sb.rpc('link_me');
     if (error) return loginForm({ t: ar(error) });
@@ -135,13 +146,15 @@
       if (aal?.currentLevel !== 'aal2') {
         const { data: fs } = await sb.auth.mfa.listFactors();
         const t = (fs?.totp || []).find(f => f.status === 'verified');
-        return t ? mfaCode(t.id) : mfaEnroll();
+        return t ? mfaCode(t.id) : await mfaEnroll();
       }
     }
     const { data: ps } = await sb.from('app_users').select('email,user_id,name,role,active');
     people = ps || []; const mine = people.find(p => p.user_id === user.id) || {};
     Object.assign(me, { id: user.id, email: user.email, name: mine.name || user.email, role: mine.role || 'member' });
     entered = true; window.DOMAIN_IN = true; unlock(); readyOk();
+    // أول دخول من الجهاز / المتصفح ده → تنبيه للمالك
+    try { const dk = 'crown-dev-' + user.id; if (!localStorage.getItem(dk)) { localStorage.setItem(dk, new Date().toISOString()); sb.from('records').insert({ col: 'seclog', id: 'nd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), data: { type: 'newdevice', uid: user.id, name: me.name, ua: navigator.userAgent.slice(0, 200), h: 'login', at: new Date().toISOString() } }).then(() => {}, () => {}); } } catch (e) {}
   }
   sb.auth.onAuthStateChange((ev, session) => {
     if (ev === 'PASSWORD_RECOVERY') { recovering = true; return newPassForm(); }
@@ -187,7 +200,13 @@
   const flush = async () => {
     wt = 0; const batch = wq.splice(0, 400); if (!batch.length) return;
     const rows = new Map(); batch.forEach(b => rows.set(b.c + '\u0001' + b.id, { col: b.c, id: b.id, data: b.data }));
-    const { error } = await sb.from('records').upsert([...rows.values()], { onConflict: 'col,id' });
+    let { error } = await sb.from('records').upsert([...rows.values()], { onConflict: 'col,id' });
+    // the sign-in token ran out (laptop asleep, tab left open): renew it once and send again
+    if (error && (/jwt|token|expired|PGRST30/i.test((error.message || '') + ' ' + (error.code || '')) || error.status === 401)) {
+      try { await sb.auth.refreshSession(); } catch (e) {}
+      ({ error } = await sb.from('records').upsert([...rows.values()], { onConflict: 'col,id' }));
+    }
+    if (error) try { console.warn('[crown] save refused:', error.code || '', error.message || error); } catch (e) {}
     if (error && rows.size > 1) {   // one refused row must not sink the others: retry them one by one
       for (const b of batch) { const { error: e1 } = await sb.from('records').upsert({ col: b.c, id: b.id, data: b.data }, { onConflict: 'col,id' }); e1 ? b.no(Object.assign(new Error(e1.message), { code: /row-level security|backdate|locked|overdraft/i.test(e1.message) ? 'rls_denied' : (e1.code || 'db') })) : b.ok(); }
     } else batch.forEach(b => error ? b.no(Object.assign(new Error(error.message), { code: /row-level security|backdate|locked|overdraft/i.test(error.message) ? 'rls_denied' : (error.code || 'db') })) : b.ok());

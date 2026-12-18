@@ -5,15 +5,17 @@
    partner share = his % × project balance; still due to him = share − what he withdrew.
    One index per render keeps the screen fast (thousands of vouchers × dozens of partners). */
 let _pstI = null, _pstAt = 0;
+// a project that belongs to a portfolio (project.parent) counts in its portfolio's balance for the partners
+const pstRoot = pid => { const p = pid && get('projects', pid); return p?.parent && get('projects', p.parent) ? p.parent : (pid || ''); };
 function pstIdx() {
   if (_pstI && Date.now() - _pstAt < 1500) return _pstI;
   const P0 = {}, draws = {}, sales = {};
   const pp = pid => P0[pid] || (P0[pid] = { inn: 0, sales: 0, pin: 0, oin: 0, out: 0, land: 0, oth: 0, pout: 0 });
   PTX().forEach(t => {
     if (t.cat === 'xfer' || t.cat === 'ico') return;
-    const a = egp(t), r = pp(t.pid || '');
+    const a = egp(t), r = pp(pstRoot(t.pid));
     if (t.cat === 'partners') { (draws[t.partner || ''] = draws[t.partner || ''] || []).push(t); if (t.dir === 'in') { r.inn += a; r.pin += a; } else r.pout += a; return; }
-    if (t.cat === 'sales') { (sales[t.pid || ''] = sales[t.pid || ''] || []).push(t); if (t.dir === 'in') { r.inn += a; r.sales += a; } else { r.inn -= a; r.sales -= a; } return; }
+    if (t.cat === 'sales') { (sales[pstRoot(t.pid)] = sales[pstRoot(t.pid)] || []).push(t); if (t.dir === 'in') { r.inn += a; r.sales += a; } else { r.inn -= a; r.sales -= a; } return; }
     if (t.dir === 'in') { r.inn += a; r.oin += a; } else { r.out += a; if (t.cat === 'land') r.land += a; else r.oth += a; }
   });
   Object.values(P0).forEach(r => { r.bal = r.inn - r.out; });
@@ -24,9 +26,9 @@ const pstProj = pid => pstIdx().P[pid] || { inn: 0, sales: 0, pin: 0, oin: 0, ou
 const pstColl = pid => pstProj(pid).sales;
 function pstData(who) {
   const I = pstIdx(), mine = I.draws[who] || [];
-  const pids = [...new Set([...list('projects').filter(p => (p.shares || []).some(s => s.partner === who)).map(p => p.id), ...mine.map(t => t.pid || '')])];
+  const pids = [...new Set([...list('projects').filter(p => (p.shares || []).some(s => s.partner === who)).map(p => p.id), ...mine.map(t => pstRoot(t.pid))])];
   const per = pids.map(pid => {
-    const pct = +((get('projects', pid)?.shares || []).find(s => s.partner === who)?.pct || 0), pr = pstProj(pid), m = mine.filter(t => (t.pid || '') === pid);
+    const pct = +((get('projects', pid)?.shares || []).find(s => s.partner === who)?.pct || 0), pr = pstProj(pid), m = mine.filter(t => pstRoot(t.pid) === pid);
     const wd = sum(m.filter(t => t.dir === 'out'), egp), dep = sum(m.filter(t => t.dir === 'in'), egp), fc = sum(m.filter(t => t.dir === 'out' && pstFromColl(t)), egp);
     const share = pr.bal * pct / 100;
     return { pid, name: get('projects', pid)?.name || pid, pct, pr, coll: pr.sales, base: pr.bal, share, wd, dep, fc, oth: wd - fc, due: share - wd };
@@ -81,7 +83,7 @@ ACT.partnerStmt = el => {
 /* report 1: «إقرار مراجعة كشف حساب» — one partner in one project, with the project's actual collections */
 function pstAck(pid, who) {
   const r = pstData(who).per.find(x => x.pid === pid) || { pct: 0, pr: pstProj(pid), base: pstProj(pid).bal, share: 0, wd: 0, dep: 0, due: 0 }, pr = r.pr;
-  const mv = (pstIdx().draws[who] || []).filter(t => (t.pid || '') === pid).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+  const mv = (pstIdx().draws[who] || []).filter(t => pstRoot(t.pid) === pid).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
   const sl = (pstIdx().sales[pid] || []).slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
   const line = (lab, v, cls = '', bold) => `<tr><td>${bold ? `<b>${lab}</b>` : lab}</td><td class="n"><b class="num ${cls}">${N(v)}</b></td></tr>`;
   return `${pstBack()}<div class="card"><h2 style="text-align:center">${L('إقرار مراجعة كشف الحساب واستلام المبالغ', 'Statement review & receipt acknowledgement')}</h2>
@@ -103,8 +105,8 @@ function pstAck(pid, who) {
 }
 
 function pstColls(pid) {
-  const sh = (get('projects', pid)?.shares || []).filter(x => x.partner), pIds = [...new Set([...sh.map(x => x.partner), ...PTX().filter(t => t.pid === pid && pstFromColl(t)).map(t => t.partner)])];
-  const g = {}; PTX().filter(t => t.pid === pid && pstFromColl(t)).forEach(t => { const k = pstCollKey(t); (g[k] = g[k] || { k, date: t.date, ...pstCollLabel(t), by: {} }).by[t.partner] = (g[k].by[t.partner] || 0) + egp(t); });
+  const sh = (get('projects', pid)?.shares || []).filter(x => x.partner), pIds = [...new Set([...sh.map(x => x.partner), ...PTX().filter(t => pstRoot(t.pid) === pid && pstFromColl(t)).map(t => t.partner)])];
+  const g = {}; PTX().filter(t => pstRoot(t.pid) === pid && pstFromColl(t)).forEach(t => { const k = pstCollKey(t); (g[k] = g[k] || { k, date: t.date, ...pstCollLabel(t), by: {} }).by[t.partner] = (g[k].by[t.partner] || 0) + egp(t); });
   const rows = Object.values(g).sort((a, b) => (a.date || '').localeCompare(b.date || '')), tot = sum(rows, r => sum(Object.values(r.by), x => x));
   const got = id => sum(rows, r => r.by[id] || 0), pct = id => +(sh.find(x => x.partner === id)?.pct || 0);
   return `${pstBack()}<div class="card"><h2 style="text-align:center">${L('إقرار مراجعة كشف الحساب واستلام المبالغ المحصلة', 'Collections taken by partners')}</h2>
@@ -127,7 +129,7 @@ function pstBal(pf) {
   const lines = ids.flatMap(id => pstData(id).per.filter(x => !pf || x.pid === pf).map(x => ({ id, ...x })));
   const per = ids.map(id => { const L0 = lines.filter(x => x.id === id), T = k => sum(L0, x => x[k]); return { id, L0, share: T('share'), fc: T('fc'), oth: T('oth'), wd: T('wd'), due: T('due') }; }).filter(r => r.L0.length).sort((a, b) => b.share - a.share);
   const TT = k => sum(per, x => x[k]);
-  const fcT = Object.values(I.draws).flat().filter(t => t.dir === 'out' && (!pf || t.pid === pf) && pstFromColl(t));
+  const fcT = Object.values(I.draws).flat().filter(t => t.dir === 'out' && (!pf || pstRoot(t.pid) === pf) && pstFromColl(t));
   const cols = [...new Set(fcT.map(t => t.partner))].sort((a, b) => sum(fcT.filter(t => t.partner === b), egp) - sum(fcT.filter(t => t.partner === a), egp));
   const months = [...new Set(fcT.map(t => (t.date || '').slice(0, 7)))].filter(Boolean).sort().reverse();
   const cell = (arr, id) => { const v = sum(arr.filter(t => t.partner === id), egp); return td(v ? M(v) : '', 1); };
