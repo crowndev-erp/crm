@@ -106,7 +106,7 @@ function paintSave() {
   if (el.dataset.st !== st || el.textContent !== ic + ' ' + txt) { el.dataset.st = st; el.textContent = ic + ' ' + txt; if (st === 'ok') { el.classList.remove('pulse'); void el.offsetWidth; el.classList.add('pulse'); } }
   el.title = window.SYNC ? SYNC.detail() : L('كل تعديل بيتحفظ فوراً في قاعدة البيانات', 'Every change is saved to the database immediately');
 }
-const askExit = () => { try { return localStorage.getItem('crown-askExit') !== '0'; } catch (e) { return true; } };
+const askExit = () => { try { return localStorage.getItem('crown-askExit') === '1'; } catch (e) { return true; } };
 window.addEventListener('beforeunload', e => { const busy = SAVE.n > 0 || (window.SYNC && SYNC.busy()); if (busy || askExit()) { if (window.SYNC) SYNC.flush(); e.preventDefault(); e.returnValue = ''; return ''; } });
 setInterval(paintSave, 30000);
 const LOCK_OK = ['approve', 'approve-pm', 'unapprove', 'reverse', 'reject', 'attach'];

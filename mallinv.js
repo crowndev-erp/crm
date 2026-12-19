@@ -1,4 +1,12 @@
 'use strict';
+// a paid invoice shows its receipt (click to open) — or a warning + «رجّعها» when no receipt exists
+const invTxs = v => list('txns').filter(t => t.invoice === v.id);
+function invTxLink(v) { const xs = invTxs(v);
+  if (xs.length) return xs.map(t => `<a href="#" class="drill" data-act="viewTx" data-id="${esc(t.id)}">${esc(t.sn || t.doc || L('السند', 'Receipt'))}</a>`).join(' ');
+  return `<span class="pill bad">${L('مالهاش سند', 'No receipt')}</span>${CAN.owner || (typeof canFin === 'function' && canFin()) ? ` <button class="btn sm" data-act="invReopen" data-id="${esc(v.id)}">${L('رجّعها', 'Reopen')}</button>` : ''}`; }
+ACT.invReopen = async el => { const v = get('invoices', el.dataset.id); if (!v || v.status !== 'paid' || invTxs(v).length) return;
+  if (!(await askYesNo(L(`الفاتورة ${esc(v.period || '')} (${M(+v.total)}) متعلّمة «محصّلة» ومفيش سند قبض مربوط بيها. ترجع «مستحقة» عشان تحصّلها صح؟<br>لو السند موجود بس مش مربوط، متعملش ده — اربطه من السند.`, 'Reopen invoice?')))) return;
+  const { id, by: _b, at: _a, paid: _p, ...d } = v; if (await save('invoices', id, { ...d, status: 'open', reopened: TODAY }, 'inv-reopen')) toast(L('الفاتورة رجعت مستحقة ✓', 'Reopened ✓')); };
 /* ================= mall invoices: three separate invoices per tenant — rent · maintenance & services · chilled water =================
    invoices.type: 'rent' | 'svc' | 'chw' (old combined invoices have no type and show as «مجمّعة»)
    svc = the tenant's share of the month's service charges (CAM) + maintenance tickets charged to the tenant (tickets.lease, tickets.billed)
@@ -55,7 +63,7 @@ ACT.newInvoice = el => {
   if (!vs.length) return bar + kp + empty(L('مفيش فواتير. أصدر فاتورة (إيجار / صيانة / مياه مبردة) من عقد الإيجار.', 'No invoices. Issue one from a lease.'));
   return bar + kp + table([{ h: L('الفترة', 'Period') }, { h: L('النوع', 'Type') }, { h: L('رقم', 'No.') }, { h: L('المستأجر', 'Tenant') }, { h: L('القيمة', 'Amount'), n: 1 }, { h: L('ق.م', 'VAT'), n: 1 }, { h: L('الإجمالي', 'Total'), n: 1 }, { h: 'ETA' }, { h: L('الحالة', 'Status') }, { h: '' }],
     vs.map(v => `<tr>${td(`<span class="num">${esc(v.period)}</span>`)}${td(`<span class="pill">${invLab(v)}</span>`)}${td(`<span class="num">${esc(v.doc || '')}</span>`)}${td(esc(get('leases', v.lease)?.tenant || ''))}${td(M((+v.rent || 0) + (+v.cam || 0) + (+v.util || 0)), 1)}${td(M(v.vat), 1)}${td(`<b>${M(v.total)}</b>`, 1)}${td(v.eta ? `<span class="pill ok num">${esc(String(v.eta).slice(0, 10))}</span>` : `<span class="pill warn">${L('لم يُرسل', 'Not sent')}</span>`)}${td(v.status === 'paid' ? `<span class="pill ok">${L('محصّلة', 'Paid')}</span>` : `<span class="pill ${v.due < TODAY ? 'bad' : 'warn'}">${v.due < TODAY ? L('متأخرة', 'Overdue') : L('مستحقة', 'Due')}</span>`)}
-      ${td(`${v.status !== 'paid' ? `<button class="btn sm" data-act="collectInv" data-id="${esc(v.id)}" ${CAN.write ? '' : 'disabled'}>${L('تحصيل', 'Collect')}</button>` : ''} <button class="btn sm" data-act="etaInv" data-id="${esc(v.id)}" ${CAN.write ? '' : 'disabled'}>UUID</button>`)}</tr>`),
+      ${td(`${v.status !== 'paid' ? `<button class="btn sm" data-act="collectInv" data-id="${esc(v.id)}" ${CAN.write ? '' : 'disabled'}>${L('تحصيل', 'Collect')}</button>` : invTxLink(v)} <button class="btn sm" data-act="etaInv" data-id="${esc(v.id)}" ${CAN.write ? '' : 'disabled'}>UUID</button>`)}</tr>`),
     `${td(L('الإجمالي', 'Total'))}${td('')}${td('')}${td('')}${td(M(sum(vs, v => (+v.rent || 0) + (+v.cam || 0) + (+v.util || 0))), 1)}${td(M(sum(vs, v => v.vat)), 1)}${td(M(sum(vs, v => v.total)), 1)}${td('')}${td('')}${td('')}`, 'stack');
 }; }
 ACT.invF = el => { Q.invF = el.value; render(); }; ACT.invL = el => { Q.invL = el.value; render(); };

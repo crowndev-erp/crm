@@ -64,7 +64,7 @@ function openContract(id) {
   const c = get('contracts', id); if (!c) return;
   const s = contractStats(c), u = get('units', c.unit), cu = get('customers', c.cust), live = c.status !== 'cancelled';
   const rows = (c.inst || []).map((i, n) => { const st = instStatus(i); return `<tr>${td(n + 1)}${td(D(i.d))}${td(lab(KINDS, i.k) + (i.m ? ` <span class="note">· ${esc(i.m)}</span>` : ''))}${td(M(i.a), 1)}${td(lab(METHODS, i.pm === 'bank' ? 'transfer' : i.pm))}${td(lab(INSTR, i.ins))}${td(pill(INST_ST, st))}
-    ${td(live && st !== 'paid' && st !== 'cheque' ? `<button class="btn sm" data-pay="${n}" ${CAN.write ? '' : 'disabled'}>${L('تحصيل', 'Collect')}</button>` : i.pd ? D(i.pd) : '')}</tr>`; });
+    ${td(live && st !== 'paid' && st !== 'cheque' ? `<button class="btn sm" data-pay="${n}" ${CAN.write ? '' : 'disabled'}>${L('تحصيل', 'Collect')}</button>` : (i.pd ? D(i.pd) : '') + (live && i.s === 'paid' && i.tx && i.tx !== 'import' && !S.txns?.[i.tx] && (CAN.owner || (typeof canFin === 'function' && canFin())) ? ` <button class="btn sm bad" data-act="instReopen" data-c="${esc(c.id)}" data-n="${n}" title="${L('سند التحصيل مش موجود', 'Receipt is missing')}">${L('⚠ مالوش سند — رجّعه', '⚠ No receipt — reopen')}</button>` : ''))}</tr>`; });
   modal(`${esc(cu?.name || '')} · ${esc(c.pid)} ${esc(u?.code || '')}`, `<div class="kpis">${kpi(L('قيمة العقد', 'Contract value'), M(s.total), `${L('عقد رقم', 'No.')} ${esc(c.doc || '')} · ${D(c.date)}`, true)}${kpi(L('المحصّل', 'Collected'), M(s.paid))}${kpi(L('المتبقي', 'Remaining'), M(s.rest))}${kpi(L('المتأخر', 'Overdue'), `<span class="${s.overdue ? 'bad' : ''}">${N(s.overdue)}</span>`)}</div>
     ${c.status === 'cancelled' ? `<div class="alert">${L('العقد مفسوخ بتاريخ', 'Cancelled on')} ${D(c.cancelDate)} — ${esc(c.cancelNote || '')}</div>` : ''}
     ${c.delivered ? `<div class="alert g">${L('تم التسليم بتاريخ', 'Delivered on')} ${D(c.delivered)}</div>` : ''}
@@ -106,8 +106,9 @@ function payInst(cid, n) {
       } else {
         const tid = uid('t'); part.s = 'paid'; part.pd = o.date; part.tx = tid; part.pm = o.method === 'cash' ? 'cash' : 'bank';
         inst[n] = part; const { id: _i, by: _b, at: _a, ...d } = cur;
-        if (!(await save('contracts', cid, { ...d, inst }, 'collect'))) return;
-        await save('txns', tid, { date: o.date, dir: 'in', cat: 'sales', sub: part.k === 'penalty' ? 'غرامة تأخير' : part.k === 'down' ? 'مقدم حجز' : part.k === 'delivery' ? 'دفعة استلام' : 'قسط', amount: o.amount, acc: o.acc, pid: cur.pid, party, method: o.method, doc: o.doc, st: 'draft', contract: cid });
+        // the receipt is saved FIRST: if it is cancelled (attachments / look-alike question) the installment stays unpaid
+        if (!(await save('txns', tid, { date: o.date, dir: 'in', cat: 'sales', sub: part.k === 'penalty' ? 'غرامة تأخير' : part.k === 'down' ? 'مقدم حجز' : part.k === 'delivery' ? 'دفعة استلام' : 'قسط', amount: o.amount, acc: o.acc, pid: cur.pid, party, method: o.method, doc: o.doc, st: 'draft', contract: cid, inst: n }))) return;
+        if (!(await save('contracts', cid, { ...d, inst }, 'collect'))) { try { await db.collection('txns').doc(tid).delete(); const m = { ...S.txns }; delete m[tid]; S.txns = m; schedule(); } catch (e) {} return; }
       }
       openContract(cid);
     });

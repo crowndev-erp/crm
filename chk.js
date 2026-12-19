@@ -24,7 +24,7 @@ function chkRun() {
   const g = {}; tx.forEach(t => { if (t.cat === 'xfer') return; const k = [t.acc, t.dir, Math.round(+t.amount * 100), t.date, chkNorm(t.party || t.vendor || t.cust || t.partner)].join('|'); (g[k] = g[k] || []).push(t); });
   const dup = Object.values(g).filter(a => a.length > 1);
   add('dup', 'warn', L('حركات ممكن تكون متسجلة مرتين', 'Possible double entries'), L('نفس الخزنة ونفس اليوم ونفس المبلغ ونفس الطرف. ممكن تكون صح (دفعتين فعلاً)، بس راجعها.', 'Same box, day, amount and party — check them.'),
-    [...txCols, L('مرات', 'Times')], dup.map(a => [...txRow(a[0]), `<b>${a.length}</b>`]), sum(dup, a => (a.length - 1) * egp(a[0])));
+    [...txCols, L('مرات', 'Times'), L('النسخ (اضغط للمراجعة)', 'Copies (click to review)')], dup.map(a => [...txRow(a[0]), `<b>${a.length}</b>`, a.map(t => `<a href="#" class="drill" data-act="viewTx" data-dup="1" data-id="${esc(t.id)}">${esc(t.doc || t.id)}${t.pid ? ' · ' + esc(t.pid) : ''}${t.st !== 'approved' ? ' · ' + L('مسودة', 'draft') : ''}</a>`).join('<br>')]), sum(dup, a => (a.length - 1) * egp(a[0])));
 
   // 4) approved with a future date / no account / zero amount
   const odd = tx.filter(t => t.date > TODAY || !t.acc || !S.accounts?.[t.acc] || !(+t.amount > 0));
