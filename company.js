@@ -54,7 +54,10 @@ function recCo(c, x) {
   if (x.pid) { const p = S.projects?.[x.pid]; return p ? coOf(p) : null; }
   return null;
 }
-const coOK0 = (c, x) => { const k = curCo(); if (k === 'all') return true; const r = recCo(c, x); return r == null || r === k; };
+// a voucher shows under the company of the box it was paid from AND under the company that owns its project
+// (e.g. an Abu Dhabi project of «ريد كراون» paid from a Crown bank → its cost shows in both; the gap is «الجاري بين الشركات»)
+const coOK0 = (c, x) => { const k = curCo(); if (k === 'all') return true; const r = recCo(c, x); if (r == null || r === k) return true;
+  if ((c === 'txns' || c === 'cheques') && x?.pid) { const p = S.projects?.[x.pid]; return !!p && coOf(p) === k; } return false; };
 // a cash box assigned to the user by name stays visible (with its vouchers and balance) whatever company is open
 const coOK = (c, x) => { if (coOK0(c, x)) return true; if (!['accounts', 'txns', 'cheques'].includes(c) || !window.ACCESS || !ACCESS.on()) return false; const s = ACCESS.myAccs(); return !!s && s.has(c === 'accounts' ? x.id : x.acc); };
 const CO_COLS = new Set(['customers', 'projects', 'accounts', 'txns', 'cheques', 'units', 'contracts', 'certs', 'boq', 'phases', 'leases', 'invoices', 'liabs', 'vpay', 'budgets',

@@ -2,7 +2,7 @@
 /* ================= 1) a filter bar on every table of every screen  2) report builder ================= */
 /* ---------- table filter: search + project + date range + totals of what is shown ---------- */
 const TF = {};
-const tfKey = i => (location.hash || '#dash') + '|' + i;
+const tfKey = (i, t) => (location.hash || '#dash') + '|' + i + (t ? '|' + [...t.querySelectorAll('th')].map(h => h.textContent.trim()).join('/').slice(0, 80) : '');
 const tfDate = s => { const m = String(s).match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; };
 const tfNum = s => { const x = String(s).replace(/[,\s]/g, '').replace(/^−/, '-'); return /^-?\d+(\.\d+)?$/.test(x) && !/^-?0\d/.test(x) ? +x : null; };
 function tfApply() {
@@ -14,7 +14,7 @@ function tfApply() {
     if (body.length < 6) return;
     t.dataset.tfOn = 1;
     const txt = body.map(tr => tr.innerText), hasP = pids.length && body.some((tr, k) => pids.some(p => txt[k].includes(p))), hasD = body.some((tr, k) => tfDate(txt[k]));
-    const st = TF[tfKey(i)] || {}, bar = document.createElement('div');
+    const st = TF[tfKey(i, t)] || {}, bar = document.createElement('div');
     bar.className = 'bar tfbar'; bar.style.cssText = 'flex-wrap:wrap;gap:6px;margin:4px 0 6px';
     bar.innerHTML = `<input class="search" data-tf="q" placeholder="${L('فلتر الجدول…', 'Filter this table…')}" value="${esc(st.q || '')}" style="max-width:240px">
       ${hasP ? `<select data-tf="p" style="max-width:180px"><option value="">${L('كل المشروعات', 'All projects')}</option>${pids.filter(p => txt.some(x => x.includes(p))).sort().map(p => `<option ${st.p === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>` : ''}
@@ -22,10 +22,10 @@ function tfApply() {
       <span class="note" data-tf="n"></span>`;
     const host = t.closest('.tw, .tbl, .scroll') || t; host.parentNode.insertBefore(bar, host);
     const run = () => {
-      const s = TF[tfKey(i)] || {}, q = nS(s.q || ''); let n = 0;
+      const s = TF[tfKey(i, t)] || {}, q = nS(s.q || ''); let n = 0;
       body.forEach((tr, k) => {
         const x = txt[k], d = tfDate(x);
-        const ok = (!q || nS(x).includes(q)) && (!s.p || new RegExp(`(^|[^A-Za-z0-9])${s.p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^A-Za-z0-9]|$)`).test(x)) && (!s.f || (d && d >= s.f)) && (!s.to || (d && d <= s.to));
+        const ok = (!q || nS(x).includes(q)) && (!hasP || !s.p || new RegExp(`(^|[^A-Za-z0-9])${s.p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^A-Za-z0-9]|$)`).test(x)) && (!hasD || !s.f || (d && d >= s.f)) && (!hasD || !s.to || (d && d <= s.to));   // a filter from another table on the same screen never hides rows it can't see
         tr.style.display = ok ? '' : 'none'; if (ok) n++;
       });
       bar.querySelector('[data-tf=n]').textContent = n === body.length ? `${N(n)} ${L('صف', 'rows')}` : `${L('معروض', 'showing')} ${N(n)} ${L('من', 'of')} ${N(body.length)}`;
@@ -36,8 +36,8 @@ function tfApply() {
         if (sums.some(x => x != null)) { const tr = document.createElement('tr'); tr.dataset.tfx = 1; tr.style.fontWeight = '700'; tr.innerHTML = Array.from({ length: cols }, (_, c) => `<td class="num">${c === 0 ? L('إجمالي المعروض', 'Shown total') : sums[c] != null ? N(Math.round(sums[c] * 100) / 100) : ''}</td>`).join(''); (body[body.length - 1].parentNode).appendChild(tr); }
       }
     };
-    bar.addEventListener('input', e => { const k = e.target.dataset.tf; if (!k) return; TF[tfKey(i)] = { ...(TF[tfKey(i)] || {}), [k]: e.target.value }; run(); });
-    bar.addEventListener('change', e => { const k = e.target.dataset.tf; if (!k) return; TF[tfKey(i)] = { ...(TF[tfKey(i)] || {}), [k]: e.target.value }; run(); });
+    bar.addEventListener('input', e => { const k = e.target.dataset.tf; if (!k) return; TF[tfKey(i, t)] = { ...(TF[tfKey(i, t)] || {}), [k]: e.target.value }; run(); });
+    bar.addEventListener('change', e => { const k = e.target.dataset.tf; if (!k) return; TF[tfKey(i, t)] = { ...(TF[tfKey(i, t)] || {}), [k]: e.target.value }; run(); });
     run();
   });
 }

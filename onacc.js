@@ -4,7 +4,7 @@
    certificates: each part becomes a voucher on that certificate's project (same date / account / cheque no.), the on-account
    remainder shrinks, and the bank balance never changes — only where the cost sits. */
 const ONACC_SUB = 'دفعة تحت الحساب';
-const onaccList = () => Object.entries(S.txns || {}).map(([id, t]) => ({ id, ...t })).filter(t => t.onacc && t.dir === 'out' && t.st !== 'cancelled' && t.st !== 'rejected' && +t.amount > 0);
+const onaccList = () => list('txns').map(t => ({ ...t })).filter(t => t.onacc && t.dir === 'out' && t.st !== 'cancelled' && t.st !== 'rejected' && +t.amount > 0);
 { const base = ACT.payVendor; ACT.payVendor = (...a) => {
   base(...a);
   const f = document.querySelector('#dlg #mf'); if (!f || f.querySelector('[name=onacc]')) return;
@@ -69,7 +69,7 @@ ACT.onaccAlloc = el => {
 // list of open on-account payments on the vendor statements screen
 if (VIEWS.construction?.vendors) { const _v = VIEWS.construction.vendors.bind(VIEWS.construction); VIEWS.construction.vendors = function () {
   const P = onaccList().sort((a, b) => String(a.date).localeCompare(String(b.date)));
-  const chq = Object.entries(S.cheques || {}).map(([id, q]) => ({ id, ...q })).filter(q => q.onacc && q.status === 'issued');
+  const chq = list('cheques').map(q => ({ ...q })).filter(q => q.onacc && q.status === 'issued');
   const card = P.length || chq.length ? `<div class="card"><h2>${L('دفعات تحت الحساب مستنية توزيع على المشاريع', 'Payments on account awaiting allocation')}</h2>${table([{ h: L('التاريخ', 'Date') }, { h: L('المورد', 'Vendor') }, { h: L('البيان', 'Note') }, { h: L('المبلغ', 'Amount'), n: 1 }, { h: L('الحالة', 'Status') }, { h: '' }],
     [...P.map(t => `<tr>${td(esc(t.date || ''))}${td(esc(t.party || ''))}${td(esc(t.note || ''))}${td(N(t.amount), 1)}${td(posted(t) ? `<span class="pill ok">${L('معتمدة', 'Approved')}</span>` : `<span class="pill warn">${L('مستنية اعتماد', 'Pending')}</span>`)}${td(`<button class="btn sm" data-act="onaccAlloc" data-id="${esc(t.id)}" ${CAN.write ? '' : 'disabled'}>${L('توزيع على المستخلصات', 'Allocate')}</button>`)}</tr>`),
      ...chq.map(q => `<tr>${td(esc(q.due || ''))}${td(esc(q.party || ''))}${td(esc(q.note || ''))}${td(N(q.amount), 1)}${td(`<span class="pill">${L('شيك لسه ماتصرفش', 'Cheque not cashed yet')} ${esc(q.no || '')}</span>`)}${td('')}</tr>`)], `<tr>${td(`<b>${L('الإجمالي', 'Total')}</b>`)}${td('')}${td('')}${td(`<b>${N(sum(P, t => +t.amount) + sum(chq, q => +q.amount))}</b>`, 1)}<td></td><td></td></tr>`, 'stack')}</div>` : '';

@@ -57,7 +57,7 @@ const lab = (map, k) => (map[k] ? L(map[k][0], map[k][1]) : esc(k || '—'));
 const pill = (map, k) => `<span class="pill ${map[k]?.[2] || ''}">${lab(map, k)}</span>`;
 
 /* ---------- store ---------- */
-const COLS = ['projects', 'partners', 'units', 'customers', 'contracts', 'txns', 'vendors', 'certs', 'boq', 'accounts', 'cheques', 'leases', 'invoices', 'cam', 'liabs', 'vpay', 'settings', 'imports', 'audit', 'members', 'stock', 'deals', 'employees', 'attm', 'leaves', 'hrx', 'payruns', 'slips', 'msgs', 'seclog', 'brokers', 'acts', 'purch', 'tickets', 'cashcount'];
+const COLS = ['projects', 'partners', 'units', 'customers', 'contracts', 'txns', 'vendors', 'certs', 'boq', 'accounts', 'cheques', 'leases', 'invoices', 'cam', 'liabs', 'vpay', 'settings', 'imports', 'audit', 'members', 'stock', 'deals', 'employees', 'attm', 'leaves', 'hrx', 'payruns', 'slips', 'msgs', 'seclog', 'brokers', 'acts', 'purch', 'tickets', 'cashcount', 'finx', 'pdist'];
 const S = {}; COLS.forEach(c => (S[c] = {}));
 const LOADED = new Set();
 let db = null, U = null, ME = { id: null, name: '' }, CAN = { write: false, approve: false, owner: false }, OFFLINE = false;

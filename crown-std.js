@@ -92,10 +92,10 @@ function certAlloc(vendor) {
   if (!_ca) { _ca = new Map(); queueMicrotask(() => { _ca = null; }); }
   if (_ca.has(vendor)) return _ca.get(vendor);
   const live = t => t.st !== 'rejected' && t.st !== 'cancelled' && t.status !== 'bounced' && t.status !== 'cancelled';
-  const pays = [...Object.entries(S.txns || {}).map(([id, t]) => ({ id, ...t, src: 'txns' })).filter(t => t.dir === 'out' && t.vendor === vendor && live(t)),
-    ...Object.entries(S.cheques || {}).map(([id, q]) => ({ id, ...q, src: 'cheques', chq: q.no, date: q.date || q.due })).filter(q => q.dir === 'out' && q.vendor === vendor && live(q) && q.status !== 'cashed')]
+  const pays = [...list('txns').map(t => ({ ...t, src: 'txns' })).filter(t => t.dir === 'out' && t.vendor === vendor && live(t)),
+    ...list('cheques').map(q => ({ ...q, src: 'cheques', chq: q.no, date: q.date || q.due })).filter(q => q.dir === 'out' && q.vendor === vendor && live(q) && q.status !== 'cashed')]
     .filter(t => t.rel !== 'ret').sort((x, y) => String(x.date || '').localeCompare(String(y.date || '')));
-  const certs = Object.entries(S.certs || {}).map(([id, c]) => ({ id, ...c })).filter(c => c.vendor === vendor && c.st === 'approved' && (c.kind !== 'po' || c.stage === 'inv'))
+  const certs = list('certs').map(c => ({ ...c })).filter(c => c.vendor === vendor && c.st === 'approved' && (c.kind !== 'po' || c.stage === 'inv'))
     .sort((x, y) => String(x.date || '').localeCompare(String(y.date || '')) || String(x.doc || '').localeCompare(String(y.doc || ''), 'en', { numeric: true }));
   const R = { byCert: {}, left: {} }, room = {};
   certs.forEach(c => { R.byCert[c.id] = []; room[c.id] = +c.net || 0; });
@@ -131,8 +131,8 @@ ACT.payCert = el => {
 function retRows() {
   const live = t => t.st !== 'rejected' && t.st !== 'cancelled' && t.status !== 'cancelled' && t.status !== 'bounced';
   const m = {};
-  Object.values(S.certs || {}).filter(c => c.st === 'approved' && +c.retA > 0).forEach(c => { const k = c.vendor + '|' + c.pid; (m[k] = m[k] || { vendor: c.vendor, pid: c.pid, held: 0, rel: 0, pend: 0, last: '' }).held += +c.retA; if ((c.date || '') > m[k].last) m[k].last = c.date || ''; });
-  [...Object.values(S.txns || {}).filter(t => t.dir === 'out'), ...Object.values(S.cheques || {}).filter(q => q.dir === 'out' && q.status !== 'cashed')].filter(t => t.rel === 'ret' && live(t)).forEach(t => {
+  list('certs').filter(c => c.st === 'approved' && +c.retA > 0).forEach(c => { const k = c.vendor + '|' + c.pid; (m[k] = m[k] || { vendor: c.vendor, pid: c.pid, held: 0, rel: 0, pend: 0, last: '' }).held += +c.retA; if ((c.date || '') > m[k].last) m[k].last = c.date || ''; });
+  [...list('txns').filter(t => t.dir === 'out'), ...list('cheques').filter(q => q.dir === 'out' && q.status !== 'cashed')].filter(t => t.rel === 'ret' && live(t)).forEach(t => {
     const k = t.vendor + '|' + t.pid; if (!m[k]) return; m[k].rel += +t.amount || 0; if (t.st && !posted(t)) m[k].pend += +t.amount || 0; });
   return Object.values(m).map(r => ({ ...r, rest: Math.max(0, Math.round((r.held - r.rel) * 100) / 100) })).filter(r => !window.ACLF || coOK('projects', S.projects?.[r.pid] || { sector: 'res' }));
 }
@@ -144,7 +144,7 @@ ACT.payRet = el => {
   f.querySelector('.fg')?.insertAdjacentHTML('afterbegin', `<input type="hidden" name="rel" value="ret"><div class="wide calc"><div><span>${L('المحتجز (ضمان أعمال)', 'Retention held')}</span><b class="num">${N(r.held)}</b></div><div><span>${L('اترد منه', 'Released')}</span><b class="num">${N(r.rel)}</b>${r.pend ? `<span class="note">${L('منهم بانتظار الاعتماد', 'of which pending')} ${N(r.pend)}</span>` : ''}</div><div><span>${L('الباقي للرد', 'Left to release')}</span><b class="num">${N(r.rest)}</b></div></div>
     <p class="note wide">${L('رد المحتجز بيتعمل بعد الاستلام النهائي ومرور فترة الضمان. لو فيه عيوب صلحتها على حساب المقاول، صرف المبلغ ناقص تكلفتها.', 'Release after final handover and the warranty period. If you repaired defects at the contractor’s cost, pay less.')}</p>`);
   const set = (n, v) => { const x = $n(f, n); if (!x || v == null || v === '') return; if (x.tagName === 'SELECT' && ![...x.options].some(o => o.value === String(v))) return; x.value = v; };
-  const c0 = Object.values(S.certs || {}).find(c => c.vendor === r.vendor && c.pid === r.pid && c.st === 'approved');
+  const c0 = list('certs').find(c => c.vendor === r.vendor && c.pid === r.pid && c.st === 'approved');
   set('vendor', r.vendor); set('pid', r.pid); set('stage', 'عام (المبنى كله)'); set('sub', c0?.cat); set('amount', r.rest);
   set('note', `${L('رد تأمين أعمال محجوز (ضمان) — ', 'Retention release — ')}${get('vendors', r.vendor)?.name || ''} — ${r.pid}`);
 };

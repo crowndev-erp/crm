@@ -38,7 +38,7 @@ async function shrinkPhoto(file) {
 }
 /* ---------- the employee's punch card on his page ---------- */
 function fieldCard(e, preview) {
-  if (!e.field) return '';
+  if (!e.field || e.field === 'x') return '';
   const d = TODAY, r = S.attm?.[`${e.id}|${ymOf(d)}`]?.days?.[d] || {};
   const st = !r.in ? 'in' : 'out', mine = ACCESS.me?.()?.emp === e.id;
   return `<div class="card"><h2>${L('تسجيل الحضور من الموقع', 'Site attendance')} — ${D(d)}</h2>

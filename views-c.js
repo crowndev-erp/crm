@@ -201,7 +201,7 @@ ACT.xferTx = async () => {
   if (window.DOMAIN && window.SB) { try { const { data } = await SB.rpc('acc_names'); const have = new Set(all.map(a => a.id)); (data || []).forEach(a => { if (a?.id && !have.has(a.id)) all.push({ id: a.id, name: a.name || a.id, type: a.type, cur: a.cur || 'EGP', co: a.co, ext: 1 }); }); } catch (e) {} }
   if (!mine.length) return toast(L('مفيش خزينة مخصصة ليك — كلّم المدير المالي', 'No cash box is assigned to you'));
   modal(L('تحويل بين الخزائن', 'Transfer between cash boxes'), `<p class="sub">${L('التحويل بيروح للمدير المالي يعتمده الأول. الفلوس مش بتخرج من الخزينة ولا بتدخل التانية غير بعد الاعتماد.', 'The transfer goes to the finance manager first. Nothing leaves or enters either box until it is approved.')}</p><div class="fg">
-    ${fld('from', L('من خزينة', 'From'), opt(mine.map(a => [a.id, `${a.name} — ${L('الرصيد', 'balance')} ${N(accBal(a))} ${a.cur || 'EGP'}`])), 'select')}
+    ${fld('from', L('من خزينة', 'From'), opt(mine.map(a => [a.id, `${a.name} — ${L('الرصيد', 'balance')} ${N(accBal(a))}${typeof accPend === 'function' && accPend(a.id) ? ` · ${L('المتاح', 'available')} ${N(accAvail(a))}` : ''} ${a.cur || 'EGP'}`])), 'select')}
     ${fld('to', L('إلى خزينة', 'To'), opt([['', L('— اختر —', '— choose —')], ...all.map(a => [a.id, `${a.name} (${a.cur || 'EGP'})`])]), 'select')}
     ${fld('amount', L('المبلغ', 'Amount'), '', 'number')}${fld('date', L('التاريخ', 'Date'), TODAY, 'date')}${snFld('out')}
     ${fld('note', L('السبب / البيان', 'Reason'), '', 'textarea')}</div>`,
@@ -211,7 +211,7 @@ ACT.xferTx = async () => {
       if (o.from === o.to) return toast(L('مينفعش تحوّل لنفس الخزينة', 'Choose a different box'));
       if (!(o.amount > 0)) return toast(L('المبلغ مطلوب', 'Amount required'));
       if ((A.cur || 'EGP') !== (B.cur || 'EGP')) return toast(L('الخزينتين بعملتين مختلفتين — سجّلها سند صرف وسند قبض', 'Different currencies — use a payment and a receipt voucher'));
-      if (o.amount > accBal(A)) return toast(L('المبلغ أكبر من الرصيد المعتمد في الخزينة', 'More than the approved balance of the box'));
+      if (o.amount > (typeof accAvail === 'function' ? accAvail(A) : accBal(A)) + 0.5) return toast(L(typeof accPend === 'function' && accPend(A.id) ? `المبلغ أكبر من المتاح في الخزينة (${N(accAvail(A))} بعد خصم المعلّق ${N(accPend(A.id))})` : 'المبلغ أكبر من الرصيد المعتمد في الخزينة', 'More than the available balance of the box'));
       e.target.disabled = true;
       const a = uid('t'), b = uid('t'), base = { date: o.date, cat: 'xfer', amount: o.amount, method: 'transfer', st: 'draft', note: o.note || '' };
       if (await save('txns', a, { ...base, dir: 'out', acc: A.id, party: B.name, sub: L('تحويل إلى ', 'Transfer to ') + B.name, pair: b }) &&

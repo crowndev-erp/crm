@@ -9,10 +9,18 @@ const hrAdmin = () => { const b = (window.ACCESS && ACCESS.base) || CAN; return 
    slips      {emp, ym, run, line, att, pub, at}                        published payslips the employee can see */
 const HR0 = { start: '09:00', end: '17:00', grace: 15, off: [5], otMin: 30, otX: 1.5, lateX: 1, absX: 1, earlyAsLate: true, perms: 2, permH: 2, autoPerm: true, forgive: 0, leaveDays: 21, monthDays: 30 };
 const HRS = () => ({ ...HR0, ...(S.settings?.hr || {}) });
+// department schedules (settings hr.depts: [{name, start, end, grace, off}]) — an employee's own start/end still wins
+const deptKey = s => String(s || '').trim().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').toLowerCase();
+const deptPol = name => (HRS().depts || []).find(d => d.name && deptKey(d.name) === deptKey(name));
+const empPol = e => { const P = HRS(), d = deptPol(e?.dept); if (!d) return P; const o = { ...P }; ['start', 'end'].forEach(k => { if (d[k]) o[k] = d[k]; }); if (d.grace !== '' && d.grace != null) o.grace = +d.grace; if (Array.isArray(d.off)) o.off = d.off; return o; };
 const DOW = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
 const toMin = t => { if (t == null || t === '') return null; if (typeof t === 'number') return Math.round((t % 1) * 1440); const m = String(t).trim().match(/(\d{1,2})[:.](\d{2})(?:[:.]\d{2})?\s*(am|pm|ص|م)?/i); if (!m) return null; let h = +m[1]; const ap = (m[3] || '').toLowerCase(); if ((ap === 'pm' || ap === 'م') && h < 12) h += 12; if ((ap === 'am' || ap === 'ص') && h === 12) h = 0; return h * 60 + +m[2]; };
 const mhm = m => m == null ? '' : `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const ymOf = d => String(d || '').slice(0, 7), ymNow = () => TODAY.slice(0, 7);
+// payroll month: «يوم بداية شهر المرتبات» (cut) — e.g. 26 → payroll month 2026-12 = 26/11 … 25/12; 1 or empty = calendar month
+const payDays = ym => { const c = +(HRS().cut || 0); if (!(c > 1 && c <= 28)) return ymDays(ym); const [y, m] = ym.split('-').map(Number), s = new Date(Date.UTC(y, m - 2, c)), e = new Date(Date.UTC(y, m - 1, c - 1)), out = [];
+  for (let d = s; d <= e; d = new Date(d.getTime() + 864e5)) out.push(d.toISOString().slice(0, 10)); return out; };
+const payRange = ym => { const ds = payDays(ym); return [ds[0], ds[ds.length - 1]]; };
 const ymDays = ym => { const [y, m] = ym.split('-').map(Number), n = new Date(y, m, 0).getDate(); return Array.from({ length: n }, (_, i) => `${ym}-${String(i + 1).padStart(2, '0')}`); };
 const ymLabel = ym => { const [y, m] = (ym || '').split('-'); return `${['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'][+m - 1] || ''} ${y || ''}`; };
 const empName = id => get('employees', id)?.name || '';
@@ -23,13 +31,18 @@ const LV_S = { mgr: ['عند المدير المباشر', 'With direct manager'
 const lvPill = l => { const x = LV_S[l.st] || LV_S.pending; return `<span class="pill ${x[2]}">${L(x[0], x[1])}</span>${l.mdec ? `<br><span class="note">${l.st === 'rejected' && l.mdec.s === 'rejected' ? L('رفضه', 'Rejected by') : L('وافق عليه', 'Approved by')} ${esc(empName(l.mdec.emp) || '')}</span>` : ''}`; };
 const AST = { ok: ['منتظم', 'On time', 'ok'], late: ['متأخر', 'Late', 'warn'], perm: ['إذن', 'Permission', ''], forg: ['متأخر (متسامح فيه)', 'Late (forgiven)', ''], abs: ['غياب', 'Absent', 'bad'], leave: ['إجازة', 'Leave', ''], off: ['راحة', 'Day off', ''], miss: ['بصمة ناقصة', 'Missing punch', 'warn'], fut: ['—', '—', ''] };
 // ---------- the attendance policy applied to one employee for one month ----------
-function attendance(eid, ym) {
-  const e = get('employees', eid) || {}, P = HRS(), st = toMin(e.start || P.start), en = toMin(e.end || P.end), rec = S.attm?.[`${eid}|${ym}`]?.days || {};
+// «معفي من البصمة» (مدير): مفيش غياب ولا تأخير ولا تحذير «من غير بصمة» — بياخد مرتبه كامل؛ الغياب أو الإضافي يدوي من «تعديلات الشهر»
+const attExempt = eid => get('employees', eid)?.field === 'x' || S.employees?.[eid]?.field === 'x';
+function attendance(eid, ym) { if (attExempt(eid)) { const r = attendance0(eid, ym); return { ...r, has: false, exempt: true }; } return attendance0(eid, ym); }
+function attendance0(eid, ym) {
+  const e = get('employees', eid) || {}, P = empPol(e), st = toMin(e.start || P.start), en = toMin(e.end || P.end), PD = payDays(ym), rec = {};
+  [...new Set(PD.map(d => d.slice(0, 7)))].forEach(k => Object.assign(rec, S.attm?.[`${eid}|${k}`]?.days || {}));
+  Object.keys(rec).forEach(d => { if (!PD.includes(d)) delete rec[d]; });
   const lv = Object.values(S.leaves || {}).filter(l => l.emp === eid && l.st === 'approved');
   const onLeave = d => lv.find(l => l.type !== 'perm' && d >= l.from && d <= (l.to || l.from));
   const permOn = d => lv.filter(l => l.type === 'perm' && l.from === d);
   let permUsed = 0, forgiven = 0;
-  const rows = ymDays(ym).map(d => {
+  const rows = PD.map(d => {
     const r = rec[d] || {}, i = toMin(r.in), o = toMin(r.out), dow = parseD(d).getDay(), off = (P.off || []).map(Number).includes(dow);
     const x = { d, dow, in: i, out: o, late: 0, early: 0, ot: 0, st: 'ok', note: '', g: r.inG || r.outG ? r : null };
     if (e.hireD && d < e.hireD) { x.st = 'fut'; return x; }
@@ -62,12 +75,12 @@ function leaveBal(eid, y) {
 }
 // ---------- one payroll line ----------
 function payLine(eid, ym) {
-  const e = get('employees', eid) || {}, P = HRS(), A = attendance(eid, ym), basic = +e.basic || 0, allow = +e.allow || 0;
+  const e = get('employees', eid) || {}, P = empPol(e), A = attendance(eid, ym), basic = +e.basic || 0, allow = +e.allow || 0;
   const day = basic / (+P.monthDays || 30), minute = day / Math.max(1, (toMin(e.end || P.end) - toMin(e.start || P.start)) / 60) / 60;
   const ot = Math.round(A.T.otM * minute * (+P.otX || 0)), late = Math.round(A.T.lateM * minute * (+P.lateX || 0)), abs = Math.round(A.T.abs * day * (+P.absX || 0));
   const x = Object.values(S.hrx || {}).filter(h => h.emp === eid && h.ym === ym), adv = sum(x.filter(h => h.type === 'adv'), h => +h.amount), pen = sum(x.filter(h => h.type === 'pen'), h => +h.amount), bonus = sum(x.filter(h => h.type === 'bonus'), h => +h.amount);
   const gross = basic + allow + ot + bonus, ded = late + abs + adv + pen;
-  return { emp: eid, name: e.name || '', code: e.code || '', job: e.job || '', basic, allow, ot, bonus, late, abs, adv, pen, gross, ded, net: Math.round(gross - ded), T: A.T, hasAtt: A.has };
+  return { emp: eid, name: e.name || '', code: e.code || '', job: e.job || '', basic, allow, ot, bonus, late, abs, adv, pen, gross, ded, net: Math.round(gross - ded), T: A.T, hasAtt: A.has || !!A.exempt, exempt: !!A.exempt };
 }
 /* ================= HR screen ================= */
 VIEWS.hr = {
@@ -78,14 +91,14 @@ VIEWS.hr = {
     const tabs = [['emp', L('الموظفين', 'Employees')], ['att', L('الحضور والبصمة', 'Attendance')], ['lv', L('الإجازات والأذونات', 'Leaves & permissions')], ['adj', L('سلف وجزاءات ومكافآت', 'Advances, penalties, bonuses')], ['run', L('مسير الرواتب', 'Payroll run')], ...(hrAdmin() ? [['set', L('لائحة الحضور والإعدادات', 'Attendance policy')]] : [])];
     const pendLv = list('leaves').filter(l => l.st === 'pending' || l.st === 'mgr').length;
     const head = `<div class="bar" style="flex-wrap:wrap;gap:6px">${tabs.map(([k, t]) => `<button class="btn ${k === tab ? 'pri' : 'ghost'}" data-act="hrT" data-k="${k}">${t}${k === 'lv' && pendLv ? ` <span class="pill warn">${pendLv}</span>` : ''}</button>`).join('')}<span class="grow"></span>
-      ${tab !== 'emp' && tab !== 'set' ? `<label class="f" style="max-width:170px">${L('الشهر', 'Month')}<input type="month" value="${esc(ym)}" data-chg="hrM"></label>` : ''}</div>`;
+      ${tab !== 'emp' && tab !== 'set' ? `<label class="f" style="max-width:170px">${L('الشهر', 'Month')}<input type="month" value="${esc(ym)}" data-chg="hrM"></label>${+(HRS().cut || 0) > 1 ? `<span class="pill" style="align-self:flex-end">${L('فترة المرتبات', 'Payroll period')}: ${D(payRange(ym)[0])} → ${D(payRange(ym)[1])}</span>` : ''}` : ''}</div>`;
     return head + (this[tab] ? this[tab](ym) : '');
   },
   emp() {
     const q = nS(Q.hrQ || ''), es = list('employees').filter(e => !q || nS(`${e.name} ${e.code} ${e.job} ${e.dept}`).includes(q)).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
     const linked = new Set(Object.values(S.members || {}).map(m => m.emp).filter(Boolean));
     return `<div class="kpis">${kpi(L('عدد الموظفين', 'Employees'), N(es.filter(e => e.active !== false).length), '', true)}${kpi(L('إجمالي الأساسي + البدلات', 'Basic + allowances'), M(sum(es.filter(e => e.active !== false), e => (+e.basic || 0) + (+e.allow || 0))))}</div>
-      <div class="bar"><input class="search" placeholder="${L('بحث بالاسم أو كود البصمة', 'Search name or fingerprint no.')}" data-inp="hrQ" value="${esc(Q.hrQ || '')}"><span class="grow"></span><button class="btn ghost" data-act="hrTpl" data-k="employees">${L('تحميل نموذج شيت الموظفين', 'Employees template')}</button><button class="btn" data-act="hrImp" data-k="employees">${L('رفع شيت الموظفين', 'Import employees sheet')}</button>${wbtn('empEdit', L('+ موظف', '+ Employee'))}</div>
+      <div class="bar"><input class="search" placeholder="${L('بحث بالاسم أو كود البصمة', 'Search name or fingerprint no.')}" data-inp="hrQ" value="${esc(Q.hrQ || '')}"><span class="grow"></span><button class="btn ghost" data-act="hrTpl" data-k="employees">${list('employees').length ? L('تحميل شيت الموظفين (بالبيانات الحالية للتعديل)', 'Download employees (current data)') : L('تحميل نموذج شيت الموظفين', 'Employees template')}</button><button class="btn" data-act="hrImp" data-k="employees">${L('رفع شيت الموظفين', 'Import employees sheet')}</button>${wbtn('empEdit', L('+ موظف', '+ Employee'))}</div>
       ${es.length ? table([{ h: L('كود البصمة', 'Fingerprint no.') }, { h: L('الاسم', 'Name') }, { h: L('الوظيفة', 'Job') }, { h: L('القسم', 'Dept') }, { h: L('الأساسي', 'Basic'), n: 1 }, { h: L('البدلات', 'Allowances'), n: 1 }, { h: L('بوابة الموظف', 'Portal') }, { h: '' }],
         es.map(e => `<tr class="${e.active === false ? 'muted' : ''}">${td(esc(e.code || ''))}${td(`<b>${esc(e.name)}</b>${e.phone ? `<br><span class="note">${esc(e.phone)}</span>` : ''}`)}${td(esc(e.job || ''))}${td(esc(e.dept || ''))}${td(N(e.basic || 0), 1)}${td(N(e.allow || 0), 1)}${td(linked.has(e.id) ? `<span class="pill ok">${L('مربوط بمستخدم', 'Linked')}</span>` : `<span class="note">${L('من «المستخدمين» اختار دور «موظف» واربطه', 'Link from Users')}</span>`)}${td(`<button class="btn sm ghost" data-act="empEdit" data-id="${esc(e.id)}" ${CAN.write ? '' : 'disabled'}>${L('تعديل', 'Edit')}</button> <button class="btn sm" data-act="meView" data-id="${esc(e.id)}">${L('صفحته', 'His page')}</button>`)}</tr>`), '', 'stack')
         : empty(L('ضيف الموظفين الأول، واكتب لكل واحد «كود البصمة» زي ما هو على جهاز البصمة عشان الاستيراد يربط تلقائي.', 'Add employees with their fingerprint numbers first.'))}`;
@@ -121,7 +134,7 @@ VIEWS.hr = {
       <div class="bar" style="flex-wrap:wrap"><span class="pill ${STL[st][1]}">${STL[st][0]}</span>${noAtt && st === 'draft' ? ` <span class="pill warn">${N(noAtt)} ${L('موظف من غير بصمة الشهر ده', 'without attendance')}</span>` : ''}<span class="grow"></span>
         ${st === 'draft' || st === 'rej' ? wbtn('runSend', L('إرسال المسير للاعتماد', 'Send for approval'), `data-m="${esc(ym)}"`) : ''}
         ${st === 'sent' && typeof canFin === 'function' && canFin() ? `<button class="btn pri" data-act="runPay" data-m="${esc(ym)}">${L('اعتماد وصرف الرواتب', 'Approve & pay salaries')}</button>` : ''}
-        ${st === 'paid' ? `<button class="btn" data-act="slipsWa" data-m="${esc(ym)}">${L('إرسال القسائم واتساب', 'Send payslips on WhatsApp')}</button>` : ''}</div>
+        ${st === 'paid' ? `<button class="btn" data-act="slipsWa" data-m="${esc(ym)}">${L('إرسال القسائم واتساب', 'Send payslips on WhatsApp')}</button><button class="btn" data-act="slipsMail" data-m="${esc(ym)}">${L('إرسال القسائم بالإيميل', 'Email payslips')}</button>` : ''}</div>
       ${lines.length ? table([{ h: L('الموظف', 'Employee') }, { h: L('الأساسي', 'Basic'), n: 1 }, { h: L('البدلات', 'Allow.'), n: 1 }, { h: L('إضافي', 'Overtime'), n: 1 }, { h: L('مكافأة', 'Bonus'), n: 1 }, { h: L('خصم تأخير', 'Late'), n: 1 }, { h: L('خصم غياب', 'Absence'), n: 1 }, { h: L('سلف', 'Adv.'), n: 1 }, { h: L('جزاءات', 'Pen.'), n: 1 }, { h: L('الصافي', 'Net'), n: 1 }, { h: '' }],
         lines.map(l => `<tr>${td(`<b>${esc(l.name)}</b><br><span class="note">${N(l.T.days)} ${L('يوم', 'days')} · ${N(l.T.abs)} ${L('غياب', 'abs')} · ${N(l.T.lateM)} ${L('د تأخير', 'min late')}</span>`)}${td(N(l.basic), 1)}${td(N(l.allow), 1)}${td(N(l.ot), 1)}${td(N(l.bonus), 1)}${td(l.late ? `<span class="bad">${N(l.late)}</span>` : '0', 1)}${td(l.abs ? `<span class="bad">${N(l.abs)}</span>` : '0', 1)}${td(N(l.adv), 1)}${td(N(l.pen), 1)}${td(`<b>${N(l.net)}</b>`, 1)}
           ${td(`<button class="btn sm" data-act="slipPdf" data-e="${esc(l.emp)}" data-m="${esc(ym)}">PDF</button>${st === 'paid' ? ` <button class="btn sm ghost" data-act="slipWa" data-e="${esc(l.emp)}" data-m="${esc(ym)}">${L('واتساب', 'WhatsApp')}</button> <button class="btn sm ghost" data-act="slipMail" data-e="${esc(l.emp)}" data-m="${esc(ym)}">${L('إيميل', 'Email')}</button>` : ''}`)}</tr>`), `<tr><td><b>${L('الإجمالي', 'Total')}</b></td>${['basic', 'allow', 'ot', 'bonus', 'late', 'abs', 'adv', 'pen', 'net'].map(k => `<td class="num"><b>${N(sum(lines, l => l[k]))}</b></td>`).join('')}<td></td></tr>`, 'stack') : empty(L('مفيش موظفين', 'No employees'))}
@@ -130,7 +143,7 @@ VIEWS.hr = {
   set() {
     const P = HRS();
     return `<div class="card"><h2>${L('لائحة الحضور والانصراف', 'Attendance policy')}</h2><form id="hrSet"><div class="fg">
-      ${fld('start', L('بداية الدوام', 'Start'), P.start, 'time')}${fld('end', L('نهاية الدوام', 'End'), P.end, 'time')}${fld('grace', L('فترة سماح التأخير (دقيقة)', 'Grace (min)'), P.grace, 'number')}
+      ${fld('cut', L('يوم بداية شهر المرتبات (مثلاً 26 = من 26 لـ 25 الشهر اللي بعده · فاضي = من أول الشهر لآخره)', 'Payroll month starts on day (26 = 26th → 25th)'), P.cut || '', 'number')}${fld('start', L('بداية الدوام', 'Start'), P.start, 'time')}${fld('end', L('نهاية الدوام', 'End'), P.end, 'time')}${fld('grace', L('فترة سماح التأخير (دقيقة)', 'Grace (min)'), P.grace, 'number')}
       <div class="f wide"><span>${L('أيام الراحة الأسبوعية', 'Weekly days off')}</span><div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:6px">${DOW.map((n, i) => `<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" name="off" value="${i}" ${(P.off || []).map(Number).includes(i) ? 'checked' : ''}> ${n}</label>`).join('')}</div></div>
       ${fld('perms', L('عدد الأذونات المسموحة في الشهر', 'Permissions per month'), P.perms, 'number')}${fld('permH', L('أقصى مدة للإذن (ساعات)', 'Max hours per permission'), P.permH, 'number')}
       ${fld('autoPerm', L('التأخير اللي في حدود الإذن يتحسب إذن تلقائي', 'Count lateness as a permission automatically'), opt([['1', L('أيوه (لحد ما الرصيد يخلص)', 'Yes, until the quota runs out')], ['', L('لا — الإذن لازم يتسجل', 'No, must be recorded')]], P.autoPerm ? '1' : ''), 'select')}
@@ -158,7 +171,7 @@ function attTable(rows, edit, eid) {
 }
 ACT.hrSave = async () => {
   const f = document.getElementById('hrSet'), o = readForm(f), P = { ...HRS() };
-  ['start', 'end'].forEach(k => P[k] = o[k] || P[k]); ['grace', 'perms', 'permH', 'forgive', 'lateX', 'absX', 'otMin', 'otX', 'monthDays', 'leaveDays'].forEach(k => P[k] = +o[k] || 0);
+  ['start', 'end'].forEach(k => P[k] = o[k] || P[k]); ['grace', 'perms', 'permH', 'forgive', 'lateX', 'absX', 'otMin', 'otX', 'monthDays', 'leaveDays'].forEach(k => P[k] = +o[k] || 0); P.cut = Math.min(28, Math.max(0, Math.round(+o.cut || 0))); if (P.cut === 1) P.cut = 0;
   P.autoPerm = !!o.autoPerm; P.earlyAsLate = !!o.earlyAsLate; P.off = [...f.querySelectorAll('[name=off]:checked')].map(x => +x.value);
   const cur = S.settings?.hr; const { id: _i, by: _b, at: _a, ...keep } = cur || {};
   if (await save('settings', 'hr', { ...keep, ...P }, 'hr-policy')) toast(L('اتحفظت اللائحة ✓', 'Policy saved ✓'));
@@ -172,14 +185,14 @@ ACT.empEdit = el => {
     ${fld('basic', L('الراتب الأساسي', 'Basic salary'), e.basic || '', 'number')}${fld('allow', L('البدلات الثابتة', 'Fixed allowances'), e.allow || '', 'number')}${fld('hireD', L('تاريخ التعيين', 'Hire date'), e.hireD || '', 'date')}
     ${fld('start', L('بداية دوام خاصة (اختياري)', 'Own start time'), e.start || '', 'time')}${fld('end', L('نهاية دوام خاصة (اختياري)', 'Own end time'), e.end || '', 'time')}${fld('leaveDays', L('رصيد إجازة خاص (اختياري)', 'Own leave days'), e.leaveDays || '', 'number')}
     ${fld('mgr', L('المدير المباشر (بيوافق على الإجازات والمأموريات)', 'Direct manager (approves leave & missions)'), opt([['', L('— مفيش (الطلبات تروح لشؤون العاملين على طول) —', '— none (requests go straight to HR) —')], ...list('employees').filter(x => x.id !== e0?.id && x.active !== false).map(x => [x.id, x.name + (x.job ? ' · ' + x.job : '')])], e.mgr || ''), 'select')}
-    ${fld('field', L('طريقة تسجيل الحضور', 'How attendance is recorded'), opt([['', L('جهاز البصمة في المكتب', 'Fingerprint device')], ['1', L('من الموبايل في الموقع (الموقع الجغرافي + صورة)', 'Phone on site (location + photo)')]], e.field ? '1' : ''), 'select')}
+    ${fld('field', L('طريقة تسجيل الحضور', 'How attendance is recorded'), opt([['', L('جهاز البصمة في المكتب', 'Fingerprint device')], ['x', L('معفي من البصمة (مدير — بياخد مرتبه كامل من غير خصم غياب أو تأخير)', 'Exempt from attendance (manager)')], ['1', L('من الموبايل في الموقع (الموقع الجغرافي + صورة)', 'Phone on site (location + photo)')]], e.field === 'x' ? 'x' : e.field ? '1' : ''), 'select')}
     <div class="f wide"><span>${L('مواقع البصمة المسموحة (سيبها فاضية = أي موقع مسجّل)', 'Allowed check-in sites (none = any site)')}</span><div style="display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px">${(S.settings?.hr?.sites || []).map(st => `<label style="display:flex;gap:5px;align-items:center"><input type="checkbox" name="site_${esc(st.id)}" ${(e.sites || []).includes(st.id) ? 'checked' : ''}> ${esc(st.n)}</label>`).join('') || `<span class="note">${L('سجّل المواقع الأول من «لائحة الحضور والإعدادات ← مواقع الحضور»', 'Add sites first in the attendance settings')}</span>`}</div></div>
     ${fld('active', L('الحالة', 'Status'), opt([['1', L('على رأس العمل', 'Active')], ['', L('انتهت خدمته', 'Left')]], e.active === false ? '' : '1'), 'select')}</div>`,
     `<button class="btn pri" data-ok>${L('حفظ', 'Save')}</button>`, f => f.querySelector('[data-ok]').onclick = async () => {
       const o = readForm(f); if (!String(o.name || '').trim()) return toast(L('اكتب الاسم', 'Enter the name'));
       if (o.code && list('employees').some(x => x.id !== e0?.id && String(x.code) === String(o.code))) return toast(L('كود البصمة ده متسجل لموظف تاني', 'Fingerprint no. already used'));
       const { id: _i, by: _b, at: _a, ...keep } = e0 || {};
-      if (await save('employees', e0?.id || uid('em'), { ...keep, ...Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith('site_'))), sites: Object.keys(o).filter(k => k.startsWith('site_') && o[k]).map(k => k.slice(5)), name: o.name.trim(), active: !!o.active, field: !!o.field }, e0 ? 'emp-edit' : 'emp-new')) { dlg().close(); toast(L('اتحفظ ✓', 'Saved ✓')); }
+      if (await save('employees', e0?.id || uid('em'), { ...keep, ...Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith('site_'))), sites: Object.keys(o).filter(k => k.startsWith('site_') && o[k]).map(k => k.slice(5)), name: o.name.trim(), active: !!o.active, field: o.field === 'x' ? 'x' : !!o.field }, e0 ? 'emp-edit' : 'emp-new')) { dlg().close(); toast(L('اتحفظ ✓', 'Saved ✓')); }
     });
 };
 ACT.lvEdit = el => {
@@ -397,7 +410,9 @@ async function hrTemplate(kind) {
   const dl = await claude.use('downloads'); if (!dl) return toast(L('التنزيل غير متاح هنا', 'Downloads unavailable'));
   await loadXLSX();
   const T = TYPES[kind], head = T.fields.map(f => f.ar), ym = (Q.hrM || ymNow());
-  const sample = kind === 'employees'
+  const cur = kind === 'employees' ? list('employees').filter(e => e.active !== false).sort((a, b) => String(a.code || '').localeCompare(String(b.code || ''), undefined, { numeric: true })) : [];
+  const sample = cur.length ? cur.map(e => T.fields.map(f => { const v = e[f.k ?? f.key ?? f.id]; return v == null ? '' : v; }))
+    : kind === 'employees'
     ? [['101', 'أحمد سمير', 'محاسب', 'المالية', '01001234567', 'ahmed@example.com', 12000, 2000, '2025-01-01', '', '', 21], ['102', 'منى علي', 'مهندسة موقع', 'مشروع B77', '01112223334', '', 9000, 1000, '2025-03-15', '08:00', '16:00', '']]
     : [['101', 'أحمد سمير', `${ym}-01`, '09:05', '17:02'], ['101', 'أحمد سمير', `${ym}-02`, '09:40', '16:45'], ['102', 'منى علي', `${ym}-01`, '08:00', '16:10']];
   const notes = kind === 'employees'
@@ -407,7 +422,7 @@ async function hrTemplate(kind) {
   const wn = XLSX.utils.aoa_to_sheet(notes); wn['!cols'] = [{ wch: 95 }]; wn['!views'] = [{ RTL: true }];
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, kind === 'employees' ? 'الموظفين' : 'الحضور'); XLSX.utils.book_append_sheet(wb, wn, 'تعليمات');
   const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-  try { await dl.save({ filename: kind === 'employees' ? 'Crown-HR-Employees-Template.xlsx' : 'Crown-HR-Attendance-Template.xlsx', data: new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }) }); toast(L('اتنزل النموذج ✓', 'Template downloaded ✓')); } catch (e) { toast(L('لم يتم التنزيل', 'Download cancelled')); }
+  try { await dl.save({ filename: kind === 'employees' ? (cur.length ? `Crown-HR-Employees-${TODAY}.xlsx` : 'Crown-HR-Employees-Template.xlsx') : 'Crown-HR-Attendance-Template.xlsx', data: new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }) }); toast(L('اتنزل النموذج ✓', 'Template downloaded ✓')); } catch (e) { toast(L('لم يتم التنزيل', 'Download cancelled')); }
 }
 ACT.hrTpl = el => hrTemplate(el.dataset.k);
 ACT.hrImp = el => { if (typeof canImport === 'function' && !canImport()) return toast(L('استيراد الملفات مش من صلاحيتك — اطلبها من المدير', 'Not allowed')); location.hash = '#admin/import'; setTimeout(() => ACT.impType({ value: el.dataset.k }), 50); };

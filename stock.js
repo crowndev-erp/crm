@@ -12,9 +12,9 @@ const matUom = m => (typeof matList === 'function' ? matList() : []).find(([n]) 
 function stockMoves(pid, mat) {
   const out = [];
   const okP = x => (!pid || x.pid === pid) && (!mat || x.mat === mat);
-  Object.entries(S.txns || {}).map(([id, t]) => ({ id, ...t })).filter(t => t.dir === 'out' && t.mat && +t.qty > 0 && posted(t) && okP(t))
+  list('txns').map(t => ({ ...t })).filter(t => t.dir === 'out' && t.mat && +t.qty > 0 && posted(t) && okP(t))
     .forEach(t => out.push({ d: t.date, pid: t.pid, mat: t.mat, uom: t.uom || matUom(t.mat), q: +t.qty, v: +t.amount || 0, k: 'buy', t: `${L('شراء', 'Purchase')} — ${t.party || ''} ${t.sn ? '(' + t.sn + ')' : ''}`, ref: t.id }));
-  Object.entries(S.certs || {}).map(([id, c]) => ({ id, ...c })).filter(c => c.mat && +(c.mq ?? c.qty) > 0 && c.st === 'approved' && (c.kind !== 'po' || c.stage === 'inv') && okP(c))
+  list('certs').map(c => ({ ...c })).filter(c => c.mat && +(c.mq ?? c.qty) > 0 && c.st === 'approved' && (c.kind !== 'po' || c.stage === 'inv') && okP(c))
     .forEach(c => out.push({ d: c.date, pid: c.pid, mat: c.mat, uom: c.mu || c.uom || matUom(c.mat), q: +(c.mq ?? c.qty), v: +c.gross || 0, k: 'buy', t: `${c.kind === 'po' ? L('فاتورة مورد', 'Supplier invoice') : L('مستخلص', 'Certificate')} ${c.doc || ''} — ${get('vendors', c.vendor)?.name || ''}` }));
   Object.entries(S.stock || {}).map(([id, s]) => ({ id, ...s })).filter(s => (!mat || s.mat === mat) && s.st !== 'pending_pm' && s.st !== 'rejected').forEach(s => {
     const base = { d: s.date, mat: s.mat, uom: s.uom || matUom(s.mat), v: +s.value || 0, ref: s.id, mode: s.mode, note: s.note };

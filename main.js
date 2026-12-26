@@ -63,6 +63,7 @@
       ['day', 'الحركة اليومية', 'Daily report', 'treasury', V('treasury', 0, 'day')],
       ['payables', 'المستحق علينا', 'Payables', 'liabs', () => VIEWS.dues.render('pay')],
       ['loans', 'القروض والالتزامات', 'Loans & obligations', 'liabs', () => VIEWS.liabsList.render()],
+      ['bankfin', 'الشهادات والتسهيلات البنكية', 'Certificates & facilities', 'liabs', () => VIEWS.bankfin.render()],
       ['payroll', 'المرتبات والعمولات', 'Payroll & commissions', 'payroll', () => VIEWS.payroll.render() + `<div class="card"><h2>${L('عمولات المبيعات على العقود', 'Sales commissions on contracts')}</h2>${VIEWS.sales.comm()}</div>`],
       ['deals', 'التجارة وتمويل الخامات', 'Materials financing', 'trade', V('deals')],
       ['partners', 'الشركاء والأرباح', 'Partners & profit', 'partners', V('partners')]] },

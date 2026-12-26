@@ -38,7 +38,7 @@ ACT.editTx = el => {
         const { id, by: _b, at: _a, ap: _p, ...d } = cur, upd = Object.fromEntries(chg.map(k => [k, o[k]]));
         if (!(await save('txns', id, { ...d, ...upd, st: 'draft', hist: [...(d.hist || []), { by: ME.id || '', at: new Date().toISOString(), what, type: o.etype }] }, 'edit'))) return;
         if (pair && (upd.amount != null || upd.date)) { const { by: _x, at: _y, ap: _z, ...pd } = S.txns[t.pair]; await save0('txns', t.pair, { ...pd, ...(upd.amount != null ? { amount: upd.amount } : {}), ...(upd.date ? { date: upd.date } : {}), st: 'draft', hist: [...(pd.hist || []), { by: ME.id || '', at: new Date().toISOString(), what }] }, 'edit'); }
-        dlg().close(); toast(L('اتحفظ التعديل ✓ — راجع للاعتماد', 'Saved ✓ — back for approval'));
+        dlg().close(); toast(L('اتحفظ التعديل ✓ — راجع للاعتماد', 'Saved ✓ — back for approval')); render();
       };
     });
 };
