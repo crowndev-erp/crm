@@ -95,7 +95,7 @@ function certAlloc(vendor) {
   const pays = [...list('txns').map(t => ({ ...t, src: 'txns' })).filter(t => t.dir === 'out' && t.vendor === vendor && live(t)),
     ...list('cheques').map(q => ({ ...q, src: 'cheques', chq: q.no, date: q.date || q.due })).filter(q => q.dir === 'out' && q.vendor === vendor && live(q) && q.status !== 'cashed')]
     .filter(t => t.rel !== 'ret');
-  if (typeof vpExtra === 'function') { pays.push(...vpExtra(vendor).filter(t => !(S[t.src] || {})[t.id] && live(t) && t.rel !== 'ret' && !(t.src === 'cheques' && t.status === 'cashed'))); }   // payments from boxes this user can't open
+  if (typeof vpExtra === 'function') { const seen = new Set(pays.map(t => t.src + '|' + t.id)); pays.push(...vpExtra(vendor).filter(t => !seen.has(t.src + '|' + t.id) && live(t) && t.rel !== 'ret' && !(t.src === 'cheques' && t.status === 'cashed'))); }   // payments from boxes this user can't open
   pays.sort((x, y) => String(x.date || '').localeCompare(String(y.date || '')));
   const certs = list('certs').map(c => ({ ...c })).filter(c => c.vendor === vendor && c.st === 'approved' && (c.kind !== 'po' || c.stage === 'inv'))
     .sort((x, y) => String(x.date || '').localeCompare(String(y.date || '')) || String(x.doc || '').localeCompare(String(y.doc || ''), 'en', { numeric: true }));

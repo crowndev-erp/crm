@@ -5,7 +5,7 @@
    whose certificates he can see (read-only), certAlloc counts them, and the certificate card shows them —
    clicking one opens its details. The server also refuses any certificate payment that would pay a vendor
    more than his approved certificates (trigger cert_no_overpay). */
-let VP = {}, VP_AT = 0, VP_P = null;
+let VP = {}, VP_AT = 0, VP_P = null, VP_ERR = '';
 const vpNeed = () => !!(window.DOMAIN && window.SB && window.ACCESS && ACCESS.on?.() && !ACCESS.fullFin());
 function vpExtra(vendor) { if (vpNeed()) vpLoad(); return VP[vendor] || []; }
 function vpLoad(force) {
@@ -15,7 +15,7 @@ function vpLoad(force) {
   VP_AT = Date.now();
   return VP_P = (async () => {
     try {
-      const { data, error } = await SB.rpc('vendor_pays', { vs }); if (error) { console.warn('vendor_pays', error.message); return; }
+      const { data, error } = await SB.rpc('vendor_pays', { vs }); if (error) { console.warn('vendor_pays', error.message); VP_ERR = error.message; toast(L('مدفوعات المستخلصات من الخزن التانية مش بتتحمّل — ', 'Vendor payments not loaded — ') + (/vendor_pays|function|does not exist|schema cache/i.test(error.message) ? L('ملف SQL بتاع vendor-pays لسه ما اتشغلش في Supabase', 'run the vendor-pays SQL in Supabase') : error.message), 'bad'); return; } VP_ERR = '';
       const m = {}; (data || []).forEach(r => { const d = r.data || {}; if (!d.vendor) return; (m[d.vendor] = m[d.vendor] || []).push({ ...d, id: r.id, src: r.col, chq: d.no, date: d.date || d.due, hid: 1 }); });
       const changed = JSON.stringify(m) !== JSON.stringify(VP); VP = m; if (changed) render();
     } catch (e) { console.warn(e); } finally { VP_P = null; }
