@@ -12,27 +12,28 @@ function loadPdfLibs() {
   return pdfLibs = pdfLibs || Promise.all([add('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'), add('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js')]).catch(e => { pdfLibs = null; throw e; });
 }
 // draws html off-screen at A4 width (794px). page:true → exactly one A4 page (794×1123)
-async function renderCanvas(html, page) {
+async function renderCanvas(html, page, wide) {
+  const PW = wide ? 1123 : 794;   // wide = A4 landscape (tables with many columns)
   await loadPdfLibs();
   const host = document.createElement('div');
-  host.style.cssText = `position:fixed;left:-10000px;top:0;width:794px;${page ? 'height:1123px;overflow:hidden;padding:0' : 'padding:28px'};background:#fff;color:#111;direction:rtl;font-family:Plex,"IBM Plex Sans Arabic",system-ui,sans-serif;box-sizing:border-box`;
+  host.style.cssText = `position:fixed;left:-10000px;top:0;width:${PW}px;${page ? 'height:1123px;overflow:hidden;padding:0' : 'padding:28px'};background:#fff;color:#111;direction:rtl;font-family:Plex,"IBM Plex Sans Arabic",system-ui,sans-serif;box-sizing:border-box`;
   host.innerHTML = html; document.body.appendChild(host);
   try {
     await document.fonts?.ready;
     await Promise.all([...host.querySelectorAll('img')].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
-    return await html2canvas(host, { scale: page ? 2.5 : 2, backgroundColor: '#ffffff', useCORS: true, logging: false, windowWidth: 850, width: 794, height: page ? 1123 : undefined });
+    return await html2canvas(host, { scale: page ? 2.5 : 2, backgroundColor: '#ffffff', useCORS: true, logging: false, windowWidth: PW + 56, width: PW, height: page ? 1123 : undefined });
   } finally { host.remove(); }
 }
 async function dlSave(filename, blob) {
   const dl = await claude.use('downloads'); if (!dl) { toast(L('التنزيل غير متاح هنا', 'Downloads unavailable')); return false; }
   await dl.save({ filename, data: blob }); return true;
 }
-async function savePdf(html, filename, page) {
+async function savePdf(html, filename, page, wide) {
   toast(L('جاري تجهيز ملف PDF…', 'Preparing PDF…'));
-  let cv; try { cv = await renderCanvas(html, page); } catch (e) { console.error(e); toast(L('تعذر إنشاء PDF — جرّب تاني', 'Could not create the PDF — try again')); return false; }
+  let cv; try { cv = await renderCanvas(html, page, wide); } catch (e) { console.error(e); toast(L('تعذر إنشاء PDF — جرّب تاني', 'Could not create the PDF — try again')); return false; }
   try {
-    const { jsPDF } = window.jspdf, pdf = new jsPDF({ unit: 'mm', format: 'a4' });
-    const W = 210, H = 297, pxPerMm = cv.width / W, pageH = Math.floor(H * pxPerMm);
+    const { jsPDF } = window.jspdf, pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: wide ? 'landscape' : 'portrait' });
+    const W = wide ? 297 : 210, H = wide ? 210 : 297, pxPerMm = cv.width / W, pageH = Math.floor(H * pxPerMm);
     if (page) pdf.addImage(cv.toDataURL('image/jpeg', .95), 'JPEG', 0, 0, W, H);
     else for (let y = 0, i = 0; y < cv.height; y += pageH, i++) {
       const c = document.createElement('canvas'); c.width = cv.width; c.height = Math.min(pageH, cv.height - y);
@@ -66,5 +67,6 @@ ACT.print = async () => {
     if (ix.length && hs.length > 4) tb.querySelectorAll('tr').forEach(tr => { const cs = [...tr.children]; ix.slice().reverse().forEach(i => cs[i]?.remove()); }); });
   const css = `<style>*{box-sizing:border-box}.tw{overflow:visible!important;border:0}table{width:100%;max-width:100%;border-collapse:collapse;font-size:10.5px}th,td{border-bottom:1px solid #ddd;padding:4px 5px;text-align:start;vertical-align:top;white-space:normal!important;word-break:break-word}td .note{font-size:9.5px}.pill{white-space:normal}td.n,th.n,.num{white-space:nowrap!important;word-break:normal!important}th{word-break:normal!important}th{background:#f3f3f3;font-weight:600}.num{font-variant-numeric:tabular-nums}.card{margin:0 0 14px;page-break-inside:avoid}h2{font-size:15px;margin:10px 0 6px}.kpis{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}.kpi{border:1px solid #ddd;border-radius:8px;padding:8px 10px;min-width:150px}.pill{border:1px solid #ccc;border-radius:99px;padding:0 6px;font-size:10.5px}.sub,.note{color:#666;font-size:11px}.bad{color:#b42318}a{color:inherit;text-decoration:none}svg{max-height:120px}</style>`;
   const head = `<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #720F39;padding-bottom:8px;margin-bottom:12px"><div>${logoImg(190)}<div style="font-size:15px;margin-top:8px;font-weight:600">${esc(t)}</div></div><div style="text-align:left;font-size:11px;color:#555">${esc(sel)}<br>${L('تاريخ الطباعة', 'Printed')}: ${D(TODAY)} ${new Date().toTimeString().slice(0, 5)}<br>${esc(ME.name || '')}</div></div>`;
-  await savePdf(css + head + v.innerHTML, `crown-${(location.hash.slice(1) || 'dash').replace(/\W+/g, '-')}-${TODAY}.pdf`);
+  const wide = [...v.querySelectorAll('table')].some(tb => (tb.querySelector('tr')?.children.length || 0) > 10);   // payroll & other wide sheets → landscape
+  await savePdf(css + (wide ? '<style>table{font-size:8.4px!important;table-layout:fixed!important;width:100%!important;min-width:0!important}th,td{padding:3px 2px!important;overflow-wrap:anywhere}td .note{font-size:7.5px!important}[style*="min-width"]{min-width:0!important}th:first-child,td:first-child{width:11%}table th,table th.n{white-space:normal!important;word-break:normal!important;overflow-wrap:break-word!important;line-height:1.25!important;vertical-align:bottom!important}</style>' : '') + head + v.innerHTML, `crown-${(location.hash.slice(1) || 'dash').replace(/\W+/g, '-')}-${TODAY}.pdf`, false, wide);
 };
