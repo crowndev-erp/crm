@@ -33,7 +33,8 @@ function tfApply() {
       if (n !== body.length && n) {
         const vis = body.filter(tr => tr.style.display !== 'none'), cols = Math.max(...body.map(tr => tr.children.length)), sums = [];
         for (let c = 1; c < cols; c++) { const raw = vis.map(tr => (tr.children[c]?.innerText || '').trim()), v = raw.map(tfNum), ne = raw.filter(x => x && x !== '—' && x !== '-'); if (ne.length && v.filter(x => x != null).length === ne.length && !/^(#|م)$/.test(t.querySelector('th')?.parentNode?.children[c]?.innerText?.trim() || '')) sums[c] = v.reduce((a, b) => a + (b || 0), 0); }
-        if (sums.some(x => x != null)) { const tr = document.createElement('tr'); tr.dataset.tfx = 1; tr.style.fontWeight = '700'; tr.innerHTML = Array.from({ length: cols }, (_, c) => `<td class="num">${c === 0 ? L('إجمالي المعروض', 'Shown total') : sums[c] != null ? N(Math.round(sums[c] * 100) / 100) : ''}</td>`).join(''); (body[body.length - 1].parentNode).appendChild(tr); }
+        if (sums.some(x => x != null)) { const tr = document.createElement('tr'); tr.dataset.tfx = 1; tr.style.fontWeight = '700'; const cls = c => (vis.find(r => r.children.length === cols)?.children[c]?.className || '');   // same alignment as the column it totals
+          tr.innerHTML = Array.from({ length: cols }, (_, c) => `<td class="${c === 0 ? '' : esc(cls(c))}">${c === 0 ? L('إجمالي المعروض', 'Shown total') : sums[c] != null ? `<span class="num">${N(Math.round(sums[c] * 100) / 100)}</span>` : ''}</td>`).join(''); (body[body.length - 1].parentNode).appendChild(tr); }
       }
     };
     bar.addEventListener('input', e => { const k = e.target.dataset.tf; if (!k) return; TF[tfKey(i, t)] = { ...(TF[tfKey(i, t)] || {}), [k]: e.target.value }; run(); });
