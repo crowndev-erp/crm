@@ -24,14 +24,18 @@ payLine = function (eid, ym) {
   const absD = I.abs !== undefined && I.abs !== '' ? +I.abs : A.has ? A.T.abs : 0;
   const otH = I.oth !== undefined && I.oth !== '' ? +I.oth : A.has ? Math.round(A.T.otM / 60 * 100) / 100 : 0;
   const abs = Math.round(absD * total / Y.absDiv), ot = Math.round(otH * total / Y.otDiv * Y.otRate);
-  const minute = total / Y.absDiv / Math.max(1, (toMin(e.end || P.end) - toMin(e.start || P.start)) / 60) / 60, late = A.has && I.abs === undefined && !I.noLate ? Math.round(A.T.lateM * minute * (+P.lateX || 0)) : 0;
+  const minute = total / Y.absDiv / Math.max(1, (toMin(e.end || P.end) - toMin(e.start || P.start)) / 60) / 60, late0 = A.has && I.abs === undefined && !I.noLate ? Math.round(A.T.lateM * minute * (+P.lateX || 0)) : 0;
+  // «بالمرات»: 1st late day = first step (e.g. ¼ day), 2nd = next (½ day) … the last step repeats; after permissions / forgiven ones
+  const steps = String(P.lateSteps || '0.25, 0.5').split(',').map(Number).filter(x => isFinite(x) && x >= 0), lateN = A.has && I.abs === undefined && !I.noLate ? (A.rows || []).filter(r => r.st === 'late').length : 0;
+  const lateDays = P.lateMode === 'step' && steps.length ? Array.from({ length: lateN }, (_, k) => steps[Math.min(k, steps.length - 1)]).reduce((a, b) => a + b, 0) : 0;
+  const late = P.lateMode === 'step' ? Math.round(lateDays * total / Y.absDiv) : late0;
   const x = Object.values(S.hrx || {}).filter(h => h.emp === eid && h.ym === ym), adv = sum(x.filter(h => h.type === 'adv'), h => +h.amount), penH = sum(x.filter(h => h.type === 'pen'), h => +h.amount), bonus = sum(x.filter(h => h.type === 'bonus'), h => +h.amount);
   const pen2 = +I.pen2 || 0, pen = penH + pen2, insW = +e.insWage || 0, empInsX = insW * Y.empIns / 100, empIns = Math.round(empInsX), coIns = Math.round(insW * Y.coIns / 100), health = Math.round(+e.health || 0);
   const taxBase = Math.max(0, Math.round((basic - absD * total / Y.absDiv - pen - empInsX) * 12 - Y.taxEx));
   const taxM = Y.tax === 0 ? 0 : Math.round(salTax(taxBase) / 12);
   const gross = total + allow + ot + bonus, ded = late + abs + adv + pen + empIns + health + taxM, net = Math.round(gross - ded);
   const bank = Math.max(0, Math.min(net, basic - empIns - health - taxM)), cash = net - bank;
-  return { emp: eid, name: e.name || '', code: e.code || '', job: e.job || '', basic, vr, total, allow, ot, otH, bonus, late, abs, absD, adv, pen, pen2, empIns, coIns, insW, health, taxBase, taxM, gross, ded, net, bank, cash, split: vSplit(e), T: A.T, hasAtt: A.has || !!A.exempt, exempt: !!A.exempt };
+  return { emp: eid, name: e.name || '', code: e.code || '', job: e.job || '', basic, vr, total, allow, ot, otH, bonus, late, lateN, lateDays, abs, absD, adv, pen, pen2, empIns, coIns, insW, health, taxBase, taxM, gross, ded, net, bank, cash, split: vSplit(e), T: A.T, hasAtt: A.has || !!A.exempt, exempt: !!A.exempt };
 };
 /* ---------- employee card: payroll fields ---------- */
 (function () {
