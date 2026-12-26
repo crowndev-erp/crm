@@ -94,7 +94,9 @@ function certAlloc(vendor) {
   const live = t => t.st !== 'rejected' && t.st !== 'cancelled' && t.status !== 'bounced' && t.status !== 'cancelled';
   const pays = [...list('txns').map(t => ({ ...t, src: 'txns' })).filter(t => t.dir === 'out' && t.vendor === vendor && live(t)),
     ...list('cheques').map(q => ({ ...q, src: 'cheques', chq: q.no, date: q.date || q.due })).filter(q => q.dir === 'out' && q.vendor === vendor && live(q) && q.status !== 'cashed')]
-    .filter(t => t.rel !== 'ret').sort((x, y) => String(x.date || '').localeCompare(String(y.date || '')));
+    .filter(t => t.rel !== 'ret');
+  if (typeof vpExtra === 'function') { pays.push(...vpExtra(vendor).filter(t => !(S[t.src] || {})[t.id] && live(t) && t.rel !== 'ret' && !(t.src === 'cheques' && t.status === 'cashed'))); }   // payments from boxes this user can't open
+  pays.sort((x, y) => String(x.date || '').localeCompare(String(y.date || '')));
   const certs = list('certs').map(c => ({ ...c })).filter(c => c.vendor === vendor && c.st === 'approved' && (c.kind !== 'po' || c.stage === 'inv'))
     .sort((x, y) => String(x.date || '').localeCompare(String(y.date || '')) || String(x.doc || '').localeCompare(String(y.doc || ''), 'en', { numeric: true }));
   const R = { byCert: {}, left: {} }, room = {};
@@ -135,6 +137,7 @@ ACT.payCert = el => {
     const o = readForm(f), acc = get('accounts', o.acc), amt = +o.amount || 0;
     const row = (k, v) => v ? `<tr><td style="padding:2px 8px;color:var(--muted)">${k}</td><td style="padding:2px 8px"><b>${esc(String(v))}</b></td></tr>` : '';
     const msg = `<b>${L('تأكيد صرف المستخلص', 'Confirm certificate payment')}</b><table style="margin:8px 0;font-size:13px">${row(L('المقاول / المورد', 'Vendor'), get('vendors', o.vendor)?.name)}${row(L('رقم المستخلص', 'Certificate'), o.doc || c.doc)}${row(L('المشروع', 'Project'), o.pid)}${row(L('الدور / المرحلة', 'Floor'), o.stage)}${row(L('بند الأعمال', 'Work item'), o.sub)}${row(L('الأعمال', 'Work'), c.desc)}${row(L('المبلغ', 'Amount'), N(amt))}${row(L('من', 'From'), acc?.name || o.acc)}${row(L('الطريقة', 'Method'), METHODS[o.method] ? L(...METHODS[o.method]) : o.method)}${o.method === 'cheque' ? row(L('رقم الشيك', 'Cheque no.'), o.chq) : ''}</table>${amt > cp.rest + 0.5 ? `<span class="bad">${L(`⚠ المبلغ أكبر من الباقي على المستخلص (${N(cp.rest)}) `, 'More than the remaining amount')}</span>` : amt < cp.rest - 0.5 ? `<span class="note">${L(`هيفضل على المستخلص ${N(cp.rest - amt)}`, `${N(cp.rest - amt)} will remain`)}</span>` : ''}`;
+    if (amt > cp.rest + 0.5) return toast(L(`مينفعش — الباقي على المستخلص ${N(cp.rest)} بس، والمبلغ ${N(amt)}. لو دي دفعة مقدمة للمقاول اعملها من «سند صرف لمقاول» من غير المستخلص.`, `Only ${N(cp.rest)} left on this certificate`), 'bad');
     if (!(await askYesNo(msg, L('أيوه، اصرف', 'Yes, pay'), L('لأ، ارجع', 'No')))) return;
     return orig.call(ok, e);
   };
