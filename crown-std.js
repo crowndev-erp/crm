@@ -123,9 +123,21 @@ ACT.payCert = el => {
   const f = document.querySelector('#dlg #mf'); if (!f) return;
   f.querySelector('.fg')?.insertAdjacentHTML('afterbegin', `<input type="hidden" name="cert" value="${esc(c.id)}"><div class="wide calc"><div><span>${L('صافي المستخلص', 'Certificate net')}</span><b class="num">${N(c.net)}</b></div><div><span>${L('اتصرف منه', 'Paid so far')}</span><b class="num">${N(cp.paid)}</b>${cp.pend ? `<span class="note">${L('منهم بانتظار الاعتماد', 'of which pending')} ${N(cp.pend)}</span>` : ''}</div><div><span>${L('الباقي', 'Remaining')}</span><b class="num">${N(cp.rest)}</b></div></div>`);
   const set = (n, v) => { const x = $n(f, n); if (!x || v == null || v === '') return; if (x.tagName === 'SELECT' && ![...x.options].some(o => o.value === String(v))) return; x.value = v; };
-  set('vendor', c.vendor); set('pid', c.pid); set('stage', c.stage === 'po' ? c.floor : c.stage); set('sub', c.cat); set('mat', c.mat); set('uom', c.uom);
+  // a value the drop-down doesn't list (imported / older certificates) is added to it, so nothing has to be re-entered
+  const force = (n, v) => { const x = $n(f, n); if (!x || v == null || v === '') return; if (x.tagName === 'SELECT' && ![...x.options].some(o => o.value === String(v))) x.add(new Option(String(v), String(v))); x.value = v; x.dispatchEvent(new Event('change', { bubbles: true })); };
+  const flo = c.floor || (c.kind !== 'po' && c.stage && !['po', 'gr', 'inv'].includes(c.stage) ? c.stage : '');
+  force('vendor', c.vendor); force('pid', c.pid); force('stage', flo || 'غير محدد (بيانات قديمة)'); force('sub', c.cat || c.sub); set('mat', c.mat); force('uom', c.uom || c.unit);
   set('amount', cp.rest); set('doc', c.doc);
-  set('note', `${c.kind === 'po' ? L('سداد فاتورة مورد رقم ', 'Supplier invoice no. ') : L('صرف مستخلص رقم ', 'Certificate no. ')}${c.doc || ''} — ${get('vendors', c.vendor)?.name || ''}`);
+  set('note', `${c.kind === 'po' ? L('سداد فاتورة مورد رقم ', 'Supplier invoice no. ') : L('صرف مستخلص رقم ', 'Certificate no. ')}${c.doc || ''} — ${get('vendors', c.vendor)?.name || ''}${c.desc ? ' — ' + c.desc : ''}`);
+  // confirm before paying
+  const ok = f.querySelector('[data-ok]'), orig = ok?.onclick; if (!ok || !orig) return;
+  ok.onclick = async e => {
+    const o = readForm(f), acc = get('accounts', o.acc), amt = +o.amount || 0;
+    const row = (k, v) => v ? `<tr><td style="padding:2px 8px;color:var(--muted)">${k}</td><td style="padding:2px 8px"><b>${esc(String(v))}</b></td></tr>` : '';
+    const msg = `<b>${L('تأكيد صرف المستخلص', 'Confirm certificate payment')}</b><table style="margin:8px 0;font-size:13px">${row(L('المقاول / المورد', 'Vendor'), get('vendors', o.vendor)?.name)}${row(L('رقم المستخلص', 'Certificate'), o.doc || c.doc)}${row(L('المشروع', 'Project'), o.pid)}${row(L('الدور / المرحلة', 'Floor'), o.stage)}${row(L('بند الأعمال', 'Work item'), o.sub)}${row(L('الأعمال', 'Work'), c.desc)}${row(L('المبلغ', 'Amount'), N(amt))}${row(L('من', 'From'), acc?.name || o.acc)}${row(L('الطريقة', 'Method'), METHODS[o.method] ? L(...METHODS[o.method]) : o.method)}${o.method === 'cheque' ? row(L('رقم الشيك', 'Cheque no.'), o.chq) : ''}</table>${amt > cp.rest + 0.5 ? `<span class="bad">${L(`⚠ المبلغ أكبر من الباقي على المستخلص (${N(cp.rest)}) `, 'More than the remaining amount')}</span>` : amt < cp.rest - 0.5 ? `<span class="note">${L(`هيفضل على المستخلص ${N(cp.rest - amt)}`, `${N(cp.rest - amt)} will remain`)}</span>` : ''}`;
+    if (!(await askYesNo(msg, L('أيوه، اصرف', 'Yes, pay'), L('لأ، ارجع', 'No')))) return;
+    return orig.call(ok, e);
+  };
 };
 /* ---------- retention (ضمان أعمال) held from contractors and released after final handover ---------- */
 function retRows() {
