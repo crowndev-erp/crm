@@ -32,3 +32,10 @@ ACT.vpView = el => {
 // before paying a certificate, always use the latest payments from the server
 { const base = ACT.payCert; ACT.payCert = async el => { if (vpNeed()) { await vpLoad(true); await new Promise(r => setTimeout(r, 0)); } return base(el); }; }
 { const _s = save; save = async function (c, id, data, action) { const ok = await _s.apply(this, arguments); if (ok && (c === 'txns' || c === 'cheques') && data?.vendor && vpNeed()) VP_AT = 0; return ok; }; }
+// status line on the certificates screen (for accountants): how many payments came from other boxes
+let VP_N = 0;
+{ const r0 = render; render = function () { const out = r0.apply(this, arguments); try {
+  if (vpNeed() && /certs|vendors/.test(location.hash)) { const v = document.getElementById('view'); if (v && !v.querySelector('.vpbadge')) {
+    const n = Object.values(VP).reduce((a, x) => a + x.length, 0);
+    v.insertAdjacentHTML('afterbegin', `<p class="note vpbadge" style="margin:0 0 6px">${VP_ERR ? `<span class="bad">${L('مدفوعات الخزن التانية ما اتحمّلتش: ', 'Other-box payments not loaded: ')}${esc(VP_ERR)}</span>` : VP_AT ? `✓ ${L(`اتحمّل ${n} سند صرف للمقاولين من كل الخزن (${Object.keys(VP).length} مقاول)`, `${n} vendor payments loaded`)}` : L('جاري تحميل مدفوعات الخزن التانية…', 'Loading…')}</p>`); } }
+} catch (e) {} return out; }; }
